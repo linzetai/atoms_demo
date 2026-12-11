@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
 import {mkdtemp, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -66,6 +68,9 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.doesNotMatch(replay.body,/^id:/m)
   const bad = await call(route + '/runs', {prompt:'[fail]'})
   assert.equal((await wait(bad.runId,'failed')).draft,v1)
+  const cancelled = await call(route + '/runs', {prompt:'取消后的旧版仍然可用'})
+  await call(route + '/runs/' + cancelled.runId + '/cancel',{})
+  assert.equal((await wait(cancelled.runId,'cancelled')).draft,v1)
   const retried = await call(route + '/runs/' + bad.runId + '/retry', {})
   assert.equal((await wait(retried.runId,'failed')).draft,v1)
   const {url} = await call(route + '/publish', {})
@@ -96,6 +101,7 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.deepEqual(await call('/projects/' + clone.id + '/records'),[])
   const download = await query(route + '/versions/' + restore.id + '/export')
   assert.ok(unzipSync(download.rawPayload)['package-lock.json'])
+  assert.equal((await call(route + '/publish', {})).url,url)
   assert.deepEqual(await call(route + '/records'),records)
 
   const interrupted = 'test-interrupted-run'
@@ -107,4 +113,13 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   const reopened = await call(route)
   assert.equal(reopened.draft,restore.id)
   assert.equal(reopened.runs.find(run => run.id === interrupted).state,'failed')
+  const backup = root + '-backup'
+  t.after(() => rm(backup,{recursive:true,force:true}))
+  await promisify(execFile)(process.execPath,['scripts/backup.mjs',root,backup])
+  await artifact.close()
+  await app.close()
+  ;({app,artifact,db} = await createPlatform({...config,root:backup}, {}, plugins))
+  assert.deepEqual(await call(route + '/records'),records)
+  assert.equal((await call(route)).publicUrl,url)
+  assert.equal((await artifact.inject(publicPath)).statusCode,200)
 })
