@@ -9,6 +9,13 @@ export async function verifyTodo({call,wait,info}, browser, evidenceDir) {
   const result = await wait(id,runId)
   const route = '/projects/' + id
   const {url} = await call(route + '/publish',{})
+  await verifyPublishedTodo(browser,url)
+  await mkdir(evidenceDir,{recursive:true})
+  await writeFile(evidenceDir + '/todo.json',JSON.stringify({id,url,run:result.evidence,model:info.model,
+    verified:['create','reload','update','visitor-isolation','delete']},null,2))
+}
+
+export async function verifyPublishedTodo(browser,url) {
   const context = await browser.newContext()
   try {
     const page = await context.newPage()
@@ -33,13 +40,13 @@ export async function verifyTodo({call,wait,info}, browser, evidenceDir) {
     assert.equal(await other.getByText('回访读者',{exact:true}).count(),0)
     await row.getByRole('button',{name:/删除/}).click()
     await frame.getByText('回访读者',{exact:true}).waitFor({state:'detached'})
-    const [afterDelete] = await Promise.all([listed(page),page.reload()])
+    // A freshly opened tab has the same visitor cookie and no pending list requests from the deleted row.
+    const reopened = await context.newPage()
+    const [afterDelete] = await Promise.all([listed(reopened),reopened.goto(url)])
     assert.deepEqual(await afterDelete.json(),[])
-    await frame.getByLabel('任务名称',{exact:true}).waitFor()
-    assert.equal(await frame.getByText('回访读者',{exact:true}).count(),0)
+    const after = reopened.frameLocator('iframe[title="应用"]')
+    await after.getByLabel('任务名称',{exact:true}).waitFor()
+    assert.equal(await after.getByText('回访读者',{exact:true}).count(),0)
     await visitor.close()
-    await mkdir(evidenceDir,{recursive:true})
-    await writeFile(evidenceDir + '/todo.json',JSON.stringify({id,run:result.evidence,model:info.model,
-      verified:['create','reload','update','visitor-isolation','delete']},null,2))
   } finally {await context.close()}
 }

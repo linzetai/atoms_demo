@@ -36,6 +36,12 @@ test('原匿名项目认领后可跨浏览器读写，恢复码撤销旧会话',
   const initial = await original('/home')
   const {id} = await original('/projects',{template:initial.example.id})
   const {url} = await original('/projects/' + id + '/publish',{})
+  const publicPath = new URL(url).pathname
+  const signup = await platform.artifact.inject({method:'POST',url:publicPath+'_data/registrations',
+    payload:{fields:{name:'迁移读者',event:'周末共读'},key:'before-claim'}})
+  assert.equal(signup.statusCode,200,signup.body)
+  const records = await original('/projects/'+id+'/records')
+  assert.equal(records[0].value.name,'迁移读者')
   const details = {email:'reader@example.test',display:'读者',password:'correct-passphrase'}
   const {recovery} = await original('/session/register',details)
   assert.equal((await original('/home')).claimable,1)
@@ -50,6 +56,7 @@ test('原匿名项目认领后可跨浏览器读写，恢复码撤销旧会话',
   platform = await createPlatform(config, {}, [registerPublishing])
   assert.equal((await other('/home')).projects[0].id,id)
   assert.equal((await platform.artifact.inject(new URL(url).pathname)).statusCode,200)
+  assert.deepEqual(await other('/projects/'+id+'/records'),records)
   await original('/session/reset',{...details,password:'new-correct-passphrase',recovery})
   await other('/projects/' + id,undefined,404)
 })
@@ -99,7 +106,9 @@ test('工作区邀请只能使用一次，移除成员撤销已有预览权限',
   assert.equal((await owner(route)).archived,1)
   await editor(route + '/restore-project',{})
   assert.equal((await reader(route)).title,'新名称')
+  const planning = await editor(route+'/runs',{mode:'plan',prompt:'调整活动安排'})
   await owner('/workspaces/' + team.id + '/remove',{account:account.id})
   await reader(route,undefined,404)
+  await reader(route+'/runs/'+planning.runId+'/events',undefined,404)
   assert.equal((await artifact.inject(preview.pathname)).statusCode,404)
 })
