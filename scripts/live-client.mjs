@@ -2,15 +2,24 @@ import {setTimeout} from 'node:timers/promises'
 
 export async function client(origin) {
   const headers = {origin}
+  const cookies = new Map()
+  const applyCookies = response => {
+    for (const cookie of response.headers.getSetCookie()) {
+      const pair = cookie.split(';')[0]
+      cookies.set(pair.split('=')[0],pair)
+    }
+    headers.cookie = [...cookies.values()].join('; ')
+  }
   const home = await fetch(origin + '/api/home')
-  headers.cookie = home.headers.get('set-cookie')?.split(';')[0]
-  const info = await home.json()
+  applyCookies(home)
+  let info = await home.json()
   const call = async (route, body) => {
     const reply = await fetch(origin + '/api' + route, {
       method: body ? 'POST' : 'GET',
       headers: {...headers, ...(body ? {'Content-Type':'application/json'} : {})},
       body: body ? JSON.stringify(body) : undefined
     })
+    applyCookies(reply)
     const content = await reply.json()
     if (!reply.ok) throw new Error(content.error)
     return content
@@ -37,6 +46,11 @@ export async function client(origin) {
       await setTimeout(1000)
     }
     throw new Error('运行超过等待时限 ' + id)
+  }
+  if (process.env.ATOMS_TEST_ACCOUNT === '1' || process.env.ATOMS_TEST_REDEEM_CODE) {
+    await call('/session/register',{email:`qa-${crypto.randomUUID()}@forma.example`,display:'本机验收',password:crypto.randomUUID()})
+    if (process.env.ATOMS_TEST_REDEEM_CODE) await call('/credits/redeem',{code:process.env.ATOMS_TEST_REDEEM_CODE})
+    info = await call('/home')
   }
   return {call,wait,info}
 }

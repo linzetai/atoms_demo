@@ -3,6 +3,7 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
 import {client} from './live-client.mjs'
 
+process.env.ATOMS_TEST_ACCOUNT ??= '1'
 const {call,wait,info} = await client(process.env.ATOMS_TEST_ORIGIN ?? 'http://localhost:3000')
 assert.equal(info.mode, 'live', '真实验收要求运行中的平台连接实际模型')
 let report = {model:info.model, scenarios:[]}

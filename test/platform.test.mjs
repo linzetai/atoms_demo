@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {setTimeout} from 'node:timers/promises'
 import {test} from 'node:test'
 import {unzipSync} from 'fflate'
+import {issueCode} from '../server/credits.mjs'
 import {createPlatform} from '../server/api.mjs'
 import {fixtureGenerate} from '../server/fixture.mjs'
 import {registerVersionRoutes} from '../server/versions.mjs'
@@ -31,16 +32,27 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
     await rm(root, {recursive: true, force: true})
   })
   const home = await app.inject('/api/home')
-  const cookie = home.headers['set-cookie'].split(';')[0]
-  const query = (url, data) => app.inject({
-    url: '/api' + url, method: data ? 'POST' : 'GET', headers: {cookie, origin: platformOrigin}, payload: data
+  let cookie = home.headers['set-cookie'].split(';')[0]
+  const query = (url, data, key) => app.inject({
+    url: '/api' + url, method: data ? 'POST' : 'GET', headers: {cookie, origin: platformOrigin, ...(key ? {'idempotency-key':key} : {})}, payload: data
   })
   const call = async (url, data) => {
     const response = await query(url, data)
     assert.equal(response.statusCode, 200, response.body)
     return response.json()
   }
-  const {id,runId} = await call('/projects', {mode:'plan',prompt:'做活动报名'})
+  assert.equal((await call('/home')).credits.available,8)
+  const account = await query('/session/register',{email:'billing@example.test',display:'计费用例',password:'strong-password'})
+  cookie += '; ' + account.headers['set-cookie'].split(';')[0]
+  assert.equal((await call('/home')).credits.available,20)
+  const code = issueCode(db)
+  const pair = await Promise.all([call('/credits/redeem',{code}),call('/credits/redeem',{code})])
+  assert.deepEqual(pair[0],pair[1])
+  assert.equal((await call('/home')).credits.available,120)
+  const request = {mode:'plan',prompt:'做活动报名'}
+  const firstRequest = (await query('/projects',request,'create-test-001')).json()
+  assert.deepEqual((await query('/projects',request,'create-test-001')).json(),firstRequest)
+  const {id,runId} = firstRequest
   const route = '/projects/' + id
   const wait = async (id, state = 'succeeded') => {
     for (let attempt=0; attempt<160; attempt++) {
@@ -115,15 +127,24 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   await call(route + '/race/select',{version:partialRace.runs[1]})
   assert.equal((await call(route)).draft,partialRace.runs[1])
 
+  const usage = await call('/credits/usage?project=' + id)
+  assert.ok(usage.some(item => item.run === bad.runId && item.state === 'released'))
+  assert.ok(usage.some(item => item.run === cancelled.runId && item.state === 'released'))
+  assert.ok(usage.some(item => item.run === partialRace.runs[0] && item.state === 'released'))
+  assert.ok(usage.some(item => item.run === partialRace.runs[1] && item.state === 'charged'))
   const interrupted = 'test-interrupted-run'
   db.run("INSERT INTO runs(id,project,kind,prompt,state,created) VALUES(?,?,?,?,'running',?)",
     interrupted,id,'build','测试重启',Date.now())
+  const accountId = (await call('/home')).account.id
+  db.run(`INSERT INTO credit_uses(id,run,wallet,workspace,project,actor,kind,free,pro,state,created)
+    VALUES(?,?,?,NULL,?,?,'build',3,0,'reserved',?)`,interrupted,interrupted,accountId,id,accountId,Date.now())
   await artifact.close()
   await app.close()
   ;({app,artifact,db} = await createPlatform(config, {}, plugins))
   const reopened = await call(route)
   assert.equal(reopened.draft,partialRace.runs[1])
   assert.equal(reopened.runs.find(run => run.id === interrupted).state,'failed')
+  assert.equal((await call('/credits/usage')).find(item => item.run === interrupted).state,'released')
   const backup = root + '-backup'
   t.after(() => rm(backup,{recursive:true,force:true}))
   await promisify(execFile)(process.execPath,['scripts/backup.mjs',root,backup])
@@ -155,4 +176,5 @@ test('运行超时会终止并保留终态', async t => {
   const project = (await app.inject({url:'/api/projects/'+id,headers})).json()
   assert.equal(project.runs[0].state,'failed')
   assert.equal(project.draft,null)
+  assert.equal((await app.inject({url:'/api/home',headers})).json().credits.available,8)
 })

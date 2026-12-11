@@ -55,7 +55,23 @@ export function openStore(root) {
       id TEXT PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces(id),
       role TEXT NOT NULL CHECK (role IN ('editor','viewer')), expires INTEGER NOT NULL
     );
-    ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`
+    ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
+    `CREATE TABLE redemption_codes (
+      id TEXT PRIMARY KEY, created INTEGER NOT NULL, account TEXT REFERENCES accounts(id), expires INTEGER
+    );
+    CREATE INDEX redemption_account ON redemption_codes(account,expires);
+    CREATE TABLE credit_uses (
+      id TEXT PRIMARY KEY, run TEXT REFERENCES runs(id), wallet TEXT NOT NULL, workspace TEXT REFERENCES workspaces(id),
+      project TEXT NOT NULL REFERENCES projects(id), actor TEXT NOT NULL, kind TEXT NOT NULL,
+      free INTEGER NOT NULL, pro INTEGER NOT NULL, grant_id TEXT REFERENCES redemption_codes(id),
+      state TEXT NOT NULL CHECK(state IN ('reserved','charged','released')), created INTEGER NOT NULL, settled INTEGER
+    );
+    CREATE INDEX credit_wallet ON credit_uses(wallet,state,created);
+    CREATE INDEX credit_actor ON credit_uses(actor,created);
+    CREATE TABLE mutation_keys (
+      actor TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, value TEXT NOT NULL,
+      created INTEGER NOT NULL, PRIMARY KEY(actor,scope,id)
+    );`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

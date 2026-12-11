@@ -1,16 +1,19 @@
 import {uuid} from './runs.mjs'
 import {failure, input} from './http.mjs'
 
-export function registerRace(app, {db, runs, project, getVersion, busy, generationReady, config}) {
+export function registerRace(app, {db, runs, project, getVersion, busy, generationReady, config, credits}) {
   app.post('/api/projects/:id/race', async request => {
     if (!config.race) throw failure(409, '当前环境未开启赛马')
     const p = project(request)
-    busy(p)
-    generationReady(request.owner)
     const prompt = input(request.body?.prompt)
-    const race = uuid()
-    const ids = db.tx(() => ['A','B'].map(lane => runs.enqueue(p, 'build', prompt, {race, lane, say: lane === 'A'})))
-    return {id: race, runs: ids}
+    return credits.once(request, () => {
+      busy(p)
+      generationReady(request.owner)
+      if (credits.summary(request,p).plan !== 'pro') throw failure(403,'赛马需要 Pro 套餐')
+      const id = uuid()
+      const ids = ['A','B'].map(lane => runs.enqueue(p,'build',prompt,{race:id,lane,say:lane === 'A',request}))
+      return {id,runs:ids}
+    })
   })
   app.post('/api/projects/:id/race/select', async request => {
     const p = project(request)

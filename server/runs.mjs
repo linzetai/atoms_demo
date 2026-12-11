@@ -9,7 +9,7 @@ import {createPiGenerator} from './pi.mjs'
 export const uuid = () => randomUUID()
 export const active = state => state === 'queued' || state === 'running'
 
-export function createRuns(db, config, override = {}) {
+export function createRuns(db, config, override, credits) {
   const {root, fixture} = config
   const workspaces = join(root, 'runs')
   const snapshots = join(root, 'versions')
@@ -31,14 +31,18 @@ export function createRuns(db, config, override = {}) {
   const version = id => db.get('SELECT * FROM versions WHERE id=?', id)
 
   for (const abandoned of db.all("SELECT id FROM runs WHERE state IN ('queued','running')")) {
-    db.run("UPDATE runs SET state='failed', error=? WHERE id=?", '服务重启，运行已中断', abandoned.id)
-    event(abandoned.id, 'failed', '服务重启，运行已中断')
+    db.tx(() => {
+      db.run("UPDATE runs SET state='failed', error=? WHERE id=?", '服务重启，运行已中断', abandoned.id)
+      credits.settle(abandoned.id,false)
+      event(abandoned.id, 'failed', '服务重启，运行已中断')
+    })
   }
 
-  function enqueue(project, kind, prompt, {race = null, lane = null, say = true} = {}) {
+  function enqueue(project, kind, prompt, {race = null, lane = null, say = true, base = project.draft, request} = {}) {
     const id = uuid()
     db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane) VALUES(?,?,?,?,?,'queued',?,?,?)",
-      id, project.id, kind, prompt, project.draft, Date.now(), race, lane)
+      id, project.id, kind, prompt, base, Date.now(), race, lane)
+    credits.reserve(request,project,kind,id)
     if (say) message(project.id, 'user', prompt)
     event(id, 'queued', '等待运行')
     waiting.push(id)
@@ -51,12 +55,13 @@ export function createRuns(db, config, override = {}) {
     while (tasks.size < limit && waiting.length) {
       if (tasks.size) {
         const next = get(waiting[0])
+        if (!next) { waiting.shift(); continue }
         const current = tasks.values().next().value.run
         if (!next.race || next.race !== current.race) break
       }
       const id = waiting.shift()
       const run = get(id)
-      if (!active(run.state)) continue
+      if (!run || !active(run.state)) continue
       const controller = new AbortController()
       const done = execute(run, controller.signal).finally(() => {
         tasks.delete(id)
@@ -85,6 +90,7 @@ export function createRuns(db, config, override = {}) {
       if (run.kind === 'plan') {
         db.tx(() => {
           db.run("UPDATE runs SET state='succeeded', result=? WHERE id=?", note, run.id)
+          credits.settle(run.id,true)
           message(run.project, 'plan', note)
         })
       } else {
@@ -99,6 +105,7 @@ export function createRuns(db, config, override = {}) {
             run.lane ? '候选 ' + run.lane : note.split('\n')[0].slice(0, 65), Date.now(), run.race)
           if (!run.race) db.run('UPDATE projects SET draft=? WHERE id=?', run.id, run.project)
           db.run("UPDATE runs SET state='succeeded', result=? WHERE id=?", run.id, run.id)
+          credits.settle(run.id,true)
           message(run.project, 'agent', (run.lane ? '候选 ' + run.lane + '\n' : '') + note)
         })
         snapshot = undefined
@@ -108,7 +115,10 @@ export function createRuns(db, config, override = {}) {
       if (snapshot) await rm(snapshot, {recursive: true, force: true})
       const state = requestedSignal.aborted ? 'cancelled' : 'failed'
       const reason = requestedSignal.aborted ? '已取消' : signal.aborted ? '运行超时' : String(error.message).slice(0, 4000)
-      db.run('UPDATE runs SET state=?, error=? WHERE id=?', state, reason, run.id)
+      db.tx(() => {
+        db.run('UPDATE runs SET state=?, error=? WHERE id=?', state, reason, run.id)
+        credits.settle(run.id,false)
+      })
       emit(state, reason)
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -119,7 +129,10 @@ export function createRuns(db, config, override = {}) {
     cancel(id) {
       if (tasks.has(id)) tasks.get(id).controller.abort()
       else if (get(id)?.state === 'queued') {
-        db.run("UPDATE runs SET state='cancelled', error='已取消' WHERE id=?", id)
+        db.tx(() => {
+          db.run("UPDATE runs SET state='cancelled', error='已取消' WHERE id=?", id)
+          credits.settle(id,false)
+        })
         event(id, 'cancelled', '已取消')
       }
     },

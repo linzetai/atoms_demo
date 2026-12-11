@@ -8,6 +8,7 @@ import {failure, input} from './http.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
 import {createPreviewAccess} from './preview.mjs'
+import {createCredits} from './credits.mjs'
 import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
@@ -27,7 +28,8 @@ export async function createPlatform(config, override, plugins = []) {
     UNIQUE(project,environment,collection,nonce)
   )`)
   const preview = createPreviewAccess(db)
-  const runs = createRuns(db, config, override)
+  const credits = createCredits(db)
+  const runs = createRuns(db, config, override, credits)
   const example = readingClub
   config.example = example
   const exampleSrc = runs.sourceDir(example.source)
@@ -49,6 +51,7 @@ export async function createPlatform(config, override, plugins = []) {
   })
   const {guestCount, requireAccount} = registerAccounts(app, db, config)
   registerWorkspaces(app, db, config, requireAccount)
+  credits.register(app, requireAccount)
   const actor = request => ({account:request.account?.id, guest:request.guest})
   const project = (request, required = request.method === 'GET' ? 'viewer' : 'editor') => {
     const row = db.get('SELECT * FROM projects WHERE id=?', request.params.id)
@@ -69,7 +72,7 @@ export async function createPlatform(config, override, plugins = []) {
   const generationReady = owner => {
     if (!config.fixture && !config.apiKey) throw failure(503, '真实生成需要配置模型密钥。你可以先体验示例。')
     if (config.fixture) return
-    const {total} = db.get('SELECT count(*) AS total FROM runs r JOIN projects p ON p.id=r.project WHERE p.owner=? AND r.created>?',
+    const {total} = db.get('SELECT count(*) AS total FROM runs r JOIN projects p ON p.id=r.project LEFT JOIN credit_uses c ON c.id=r.id WHERE COALESCE(c.actor,p.owner)=? AND r.created>?',
       owner, Date.now() - 3600_000)
     const {pending} = db.get("SELECT count(*) AS pending FROM runs WHERE state IN ('queued','running')")
     const all = db.get('SELECT count(*) AS total FROM runs WHERE created>?', Date.now() - 86400_000)
@@ -86,7 +89,7 @@ export async function createPlatform(config, override, plugins = []) {
     const {owner: _owner, ...visible} = p
     const versions = db.all('SELECT * FROM versions WHERE project=? ORDER BY created DESC,rowid DESC', p.id)
     const summaries = await Promise.all(versions.map(async v => ({...v, previewUrl: previewUrl(v,request), routes: (await manifest(runs, v)).routes})))
-    return {...visible, versions: summaries,
+    return {...visible, credits:credits.summary(request,p), canRace:config.race && credits.summary(request,p).plan === 'pro', versions: summaries,
       messages: db.all('SELECT id,role,text,created FROM messages WHERE project=? ORDER BY id', p.id),
       runs: db.all('SELECT * FROM runs WHERE project=? ORDER BY created DESC,rowid DESC', p.id),
       plans: db.all(`SELECT r.id,COALESCE(p.text,r.result) AS text,p.approved FROM runs r LEFT JOIN plans p ON p.id=r.id
@@ -100,8 +103,9 @@ export async function createPlatform(config, override, plugins = []) {
       ? db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace=? ORDER BY created DESC', request.workspace.id)
       : db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.guest),
     account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
+    credits:credits.summary(request),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
-    model: config.modelId, race: config.race, example: {...example, url: `${config.artifactOrigin}/examples/${exampleId}/`}
+    model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example: {...example, url: `${config.artifactOrigin}/examples/${exampleId}/`}
   }))
   app.post('/api/projects', async request => {
     if (request.body?.template === exampleId) {
@@ -121,11 +125,11 @@ export async function createPlatform(config, override, plugins = []) {
       }
     }
     const prompt = input(request.body?.prompt)
-    generationReady(request.owner)
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
-    return db.tx(() => {
+    return credits.once(request, () => {
+      generationReady(request.owner)
       const p = makeProject(request, prompt.replace(/\s+/g, ' ').slice(0, 36))
-      return {id: p.id, runId: runs.enqueue(p, kind, prompt)}
+      return {id: p.id, runId: runs.enqueue(p, kind, prompt, {request})}
     })
   })
   app.post('/api/projects/:id/rename', async request => {
@@ -147,11 +151,13 @@ export async function createPlatform(config, override, plugins = []) {
   app.get('/api/projects/:id', async request => projectData(project(request),request))
   app.post('/api/projects/:id/runs', async request => {
     const p = project(request)
-    busy(p)
-    generationReady(request.owner)
     const prompt = input(request.body?.prompt)
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
-    return {runId: runs.enqueue(p, kind, prompt)}
+    return credits.once(request, () => {
+      busy(p)
+      generationReady(request.owner)
+      return {runId:runs.enqueue(p,kind,prompt,{request})}
+    })
   })
   function ownedPlan(request) {
     const p = project(request)
@@ -160,12 +166,19 @@ export async function createPlatform(config, override, plugins = []) {
     return {p,plan}
   }
   app.post('/api/projects/:id/plans/:plan/revise', async request => {
-    const {plan} = ownedPlan(request)
-    const text = input(request.body?.text, 12000)
-    const saved = db.run(`INSERT INTO plans VALUES(?,?,NULL)
-      ON CONFLICT(id) DO UPDATE SET text=excluded.text WHERE plans.approved IS NULL`, plan.id, text)
-    if (!saved.changes) throw failure(409, '已批准的计划不能修改')
-    return {ok: true}
+    const {p,plan} = ownedPlan(request)
+    const text = input(request.body?.text,12000)
+    return credits.once(request, () => {
+      const current = db.get('SELECT * FROM plans WHERE id=?',plan.id)
+      if (current?.approved) throw failure(409,'已批准的计划不能修改')
+      if ((current?.text ?? plan.result) !== text) {
+        const id = uuid()
+        credits.reserve(request,p,'revise',id,null)
+        db.run('INSERT INTO plans VALUES(?,?,NULL) ON CONFLICT(id) DO UPDATE SET text=excluded.text',plan.id,text)
+        credits.settle(id,true)
+      }
+      return {ok:true}
+    })
   })
   app.post('/api/projects/:id/plans/:plan/approve', async request => {
     const {p,plan} = ownedPlan(request)
@@ -175,7 +188,7 @@ export async function createPlatform(config, override, plugins = []) {
       busy(p)
       generationReady(request.owner)
       const text = input(request.body?.text ?? current?.text ?? plan.result, 12000)
-      const runId = runs.enqueue(p, 'build', `原始需求\n${plan.prompt}\n\n已批准的方案\n${text}`)
+      const runId = runs.enqueue(p, 'build', `原始需求\n${plan.prompt}\n\n已批准的方案\n${text}`, {request})
       db.run('INSERT INTO plans VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,approved=excluded.approved', plan.id, text, runId)
       return {runId}
     })
@@ -193,10 +206,14 @@ export async function createPlatform(config, override, plugins = []) {
   })
   app.post('/api/projects/:id/runs/:run/retry', async request => {
     const {p,run} = ownedRun(request)
-    busy(p)
-    if (!['failed','cancelled'].includes(run.state)) throw failure(409, '仅失败或取消的任务可以重试')
-    generationReady(request.owner)
-    return {runId: runs.enqueue(p, run.kind, run.prompt)}
+    return credits.once(request, () => {
+      busy(p)
+      if (!['failed','cancelled'].includes(run.state)) throw failure(409, '仅失败或取消的任务可以重试')
+      generationReady(request.owner)
+      if (run.race && (!config.race || credits.summary(request,p).plan !== 'pro')) throw failure(403,'赛马需要 Pro 套餐')
+      const options = run.race ? {race:run.race,lane:run.lane,base:run.base} : {}
+      return {runId:runs.enqueue(p,run.kind,run.prompt,{...options,request})}
+    })
   })
   app.get('/api/projects/:id/runs/:run/events', async (request, reply) => {
     const {run} = ownedRun(request)
@@ -233,7 +250,7 @@ export async function createPlatform(config, override, plugins = []) {
   })
 
   for (const plugin of plugins) plugin(app, {
-    db, runs, project, getVersion, busy, makeProject, message: runs.message, generationReady, config
+    db, runs, project, getVersion, busy, makeProject, message: runs.message, generationReady, config, credits
   })
 
   if (config.webRoot) {
