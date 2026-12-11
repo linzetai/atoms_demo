@@ -1,0 +1,26 @@
+{
+	admin off
+	auto_https disable_redirects
+	default_sni {$ATOMS_PUBLIC_IP}
+}
+
+(ip_certificate) {
+	tls {
+		issuer acme {
+			profile shortlived
+			disable_http_challenge
+		}
+	}
+}
+
+https://{$ATOMS_PUBLIC_IP} {
+	import ip_certificate
+	reverse_proxy 127.0.0.1:4300 {
+		flush_interval -1
+	}
+}
+
+https://{$ATOMS_PUBLIC_IP}:8443 {
+	import ip_certificate
+	reverse_proxy 127.0.0.1:4301
+}

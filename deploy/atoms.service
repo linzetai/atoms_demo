@@ -1,0 +1,17 @@
+[Unit]
+Description=Forma application builder
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/atoms-deploy/current
+Environment=NODE_ENV=production
+Environment=PATH=%h/.nvm/versions/node/v22.22.1/bin:/usr/bin:/bin
+EnvironmentFile=%h/atoms-deploy/environment
+ExecStart=%h/.nvm/versions/node/v22.22.1/bin/node server/index.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target
