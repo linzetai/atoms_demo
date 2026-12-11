@@ -8,6 +8,7 @@ import {setTimeout} from 'node:timers/promises'
 import {test} from 'node:test'
 import {unzipSync} from 'fflate'
 import {createPlatform} from '../server/api.mjs'
+import {fixtureGenerate} from '../server/fixture.mjs'
 import {registerVersionRoutes} from '../server/versions.mjs'
 import {registerPublishing} from '../server/publishing.mjs'
 import {registerRace} from '../server/race.mjs'
@@ -19,7 +20,11 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   const platformOrigin = 'http://localhost:3000'
   const artifactOrigin = 'http://127.0.0.1:3001'
   const config = {root, platformOrigin, artifactOrigin, fixture: true, race: true, modelId: 'fixture', logErrors: true}
-  let {app,artifact,db} = await createPlatform(config, {}, plugins)
+  const override = {async generate(context) {
+    if (context.run.lane === 'A' && context.run.prompt === '仅让 A 失败') throw new Error('注入候选故障')
+    return fixtureGenerate(context)
+  }}
+  let {app,artifact,db} = await createPlatform(config, override, plugins)
   t.after(async () => {
     await artifact.close()
     await app.close()
@@ -104,6 +109,12 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.equal((await call(route + '/publish', {})).url,url)
   assert.deepEqual(await call(route + '/records'),records)
 
+  const partialRace = await call(route + '/race',{prompt:'仅让 A 失败'})
+  await wait(partialRace.runs[0],'failed')
+  await wait(partialRace.runs[1])
+  await call(route + '/race/select',{version:partialRace.runs[1]})
+  assert.equal((await call(route)).draft,partialRace.runs[1])
+
   const interrupted = 'test-interrupted-run'
   db.run("INSERT INTO runs(id,project,kind,prompt,state,created) VALUES(?,?,?,?,'running',?)",
     interrupted,id,'build','测试重启',Date.now())
@@ -111,7 +122,7 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   await app.close()
   ;({app,artifact,db} = await createPlatform(config, {}, plugins))
   const reopened = await call(route)
-  assert.equal(reopened.draft,restore.id)
+  assert.equal(reopened.draft,partialRace.runs[1])
   assert.equal(reopened.runs.find(run => run.id === interrupted).state,'failed')
   const backup = root + '-backup'
   t.after(() => rm(backup,{recursive:true,force:true}))
@@ -122,4 +133,26 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.deepEqual(await call(route + '/records'),records)
   assert.equal((await call(route)).publicUrl,url)
   assert.equal((await artifact.inject(publicPath)).statusCode,200)
+})
+
+test('运行超时会终止并保留终态', async t => {
+  const root = await mkdtemp(join(tmpdir(),'atoms-timeout-'))
+  const origin = 'http://localhost:3000'
+  const {app,artifact} = await createPlatform({
+    root,platformOrigin:origin,artifactOrigin:'http://127.0.0.1:3001',fixture:true,runTimeout:60
+  }, {}, plugins)
+  t.after(async () => {
+    await artifact.close()
+    await app.close()
+    await rm(root,{recursive:true,force:true})
+  })
+  const session = await app.inject('/api/home')
+  const headers = {origin,cookie:session.headers['set-cookie'].split(';')[0]}
+  const start = await app.inject({method:'POST',url:'/api/projects',headers,payload:{mode:'plan',prompt:'超时演练'}})
+  const {id,runId} = start.json()
+  const events = await app.inject({url:'/api/projects/'+id+'/runs/'+runId+'/events',headers})
+  assert.match(events.body,/运行超时/)
+  const project = (await app.inject({url:'/api/projects/'+id,headers})).json()
+  assert.equal(project.runs[0].state,'failed')
+  assert.equal(project.draft,null)
 })
