@@ -5,6 +5,7 @@ import {cp, mkdir} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
+import {registerAccounts} from './accounts.mjs'
 import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
@@ -43,19 +44,7 @@ export async function createPlatform(config, override, plugins = []) {
     if (status === 500 && config.logErrors) console.error(error)
     reply.code(status).send({error: status === 500 ? '服务暂时不可用' : error.message})
   })
-  app.addHook('onRequest', async (request, reply) => {
-    if (!request.url.startsWith('/api/')) return
-    reply.header('Cache-Control', 'no-store')
-    if (request.method === 'POST' && request.headers.origin !== config.platformOrigin) throw failure(403, '请求来源无效')
-    const saved = request.cookies.atoms
-    if (saved && /^[0-9a-f-]{36}$/.test(saved)) request.owner = saved
-    else {
-      request.owner = uuid()
-      reply.setCookie('atoms', request.owner, {
-        path: '/api/', httpOnly: true, secure: config.platformOrigin.startsWith('https:'), sameSite: 'strict', maxAge: 60 * 60 * 24 * 365
-      })
-    }
-  })
+  const {guestCount} = registerAccounts(app, db, config)
   const project = request => {
     const row = db.get('SELECT * FROM projects WHERE id=? AND owner=?', request.params.id, request.owner)
     if (!row) throw failure(404, '项目不存在')
@@ -79,9 +68,9 @@ export async function createPlatform(config, override, plugins = []) {
     if (total >= 12 || pending >= 6 || all.total >= config.dailyLimit) throw failure(429, '生成额度或队列达到上限，请稍后再试')
   }
   const previewUrl = v => `${config.artifactOrigin}/preview/${v.id}/`
-  const makeProject = (owner, title) => {
+  const makeProject = (request, title) => {
     const id = uuid()
-    db.run('INSERT INTO projects(id,owner,title,created) VALUES(?,?,?,?)', id, owner, title, Date.now())
+    db.run('INSERT INTO projects(id,owner,title,created,workspace) VALUES(?,?,?,?,?)', id, request.owner, title, Date.now(), request.workspace?.id ?? null)
     return db.get('SELECT * FROM projects WHERE id=?', id)
   }
   const projectData = async p => {
@@ -99,12 +88,13 @@ export async function createPlatform(config, override, plugins = []) {
   app.get('/api/health', async () => ({ok: true}))
   app.get('/api/home', async request => ({
     projects: db.all('SELECT id,title,draft,published,created FROM projects WHERE owner=? ORDER BY created DESC', request.owner),
+    account: request.account, workspace: request.workspace, claimable: guestCount(request.guest),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
     model: config.modelId, race: config.race, example: {...example, url: `${config.artifactOrigin}/examples/${exampleId}/`}
   }))
   app.post('/api/projects', async request => {
     if (request.body?.template === exampleId) {
-      const p = makeProject(request.owner, input(request.body.title ?? example.label, 80))
+      const p = makeProject(request, input(request.body.title ?? example.label, 80))
       try {
         const version = uuid()
         await cp(exampleSrc, runs.sourceDir(version), {recursive: true})
@@ -123,7 +113,7 @@ export async function createPlatform(config, override, plugins = []) {
     generationReady(request.owner)
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return db.tx(() => {
-      const p = makeProject(request.owner, prompt.replace(/\s+/g, ' ').slice(0, 36))
+      const p = makeProject(request, prompt.replace(/\s+/g, ' ').slice(0, 36))
       return {id: p.id, runId: runs.enqueue(p, kind, prompt)}
     })
   })
@@ -211,6 +201,7 @@ export async function createPlatform(config, override, plugins = []) {
   if (config.webRoot) {
     await app.register(fastifyStatic, {root: config.webRoot, wildcard: false})
     app.get('/projects/:id', (_request, reply) => reply.sendFile('index.html'))
+    app.get('/settings', (_request, reply) => reply.sendFile('index.html'))
   }
   app.addHook('onClose', async () => { await runs.close(); db.close() })
   return {app, artifact: createArtifacts(db, runs, config), db}

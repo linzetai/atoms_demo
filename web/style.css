@@ -161,3 +161,13 @@ td, th { text-align: left; padding: 10px; border: 1px solid var(--line); overflo
   .artifact-tabs { gap: 4px; overflow: auto; }.preview-toolbar { padding: 0 5px; gap: 3px; }
   .preview-toolbar select { max-width: 92px; }.frame-surface { padding: 5px; }
 }
+
+.settings { width: min(740px, 100%); margin: auto; padding: 32px 20px 64px; }
+.settings-back { margin-bottom: 24px; }
+.settings-panel { display: grid; gap: 16px; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 16px; }
+.settings-panel h2, .settings-panel p { margin: 0; }
+.settings-panel label { display: grid; gap: 6px; }
+.settings-panel input, .settings-panel select { width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.settings-panel .primary { justify-self: start; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 12px; color: var(--accent); }
+.recovery-code { overflow-wrap: anywhere; padding: 12px; background: var(--tint); border-radius: 8px; font-family: monospace; }

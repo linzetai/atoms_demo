@@ -44,7 +44,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
   app.post('/api/projects/:id/versions/:version/clone', async request => {
     const p = project(request)
     const v = getVersion(p, request.params.version)
-    const target = makeProject(request.owner, (p.title + ' · 副本').slice(0, 80))
+    const target = makeProject(request, (p.title + ' · 副本').slice(0, 80))
     const id = uuid()
     try {
       await cp(runs.sourceDir(v.source), runs.sourceDir(id), {recursive: true})

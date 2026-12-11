@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, BookOpen, Boxes, Compass, FolderOpen, LayoutGrid, ListChecks, Plus, ScanLine, Sparkles, Zap} from 'lucide-react'
 import {api, type Home} from './api'
 import {Editor} from './editor'
+import {Settings} from './settings'
 import './style.css'
 
 function Logo() {
@@ -13,14 +14,16 @@ function App() {
   const [home, setHome] = useState<Home>()
   const [error, setError] = useState('')
   useEffect(() => { void api<Home>('/home').then(setHome).catch(e => setError(e.message)) }, [])
+  useEffect(() => { document.documentElement.dataset.theme = home?.account?.theme ?? 'system' }, [home])
+  if (location.pathname === '/settings') return <Settings key={home ? 'ready' : 'loading'} home={home}/>
   const project = /^\/projects\/([0-9a-f-]+)$/.exec(location.pathname)?.[1]
-  return project ? <Editor projectId={project} home={home}/> : <Dashboard home={home} initialError={error}/>
+  return project ? <Editor projectId={project} home={home}/> : <Dashboard key={home?.account?.id ?? 'guest'} home={home} initialError={error}/>
 }
 
 function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const [tab, setTab] = useState('发现')
   const [page, setPage] = useState('首页')
-  const [mode, setMode] = useState('build')
+  const [mode, setMode] = useState<string>(home?.account?.mode ?? 'build')
   const [prompt, setPrompt] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -44,7 +47,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   return <div className="dashboard">
     <aside className="sidebar">
       <Logo/>
-      <div className="workspace"><span className="avatar">F</span><span><strong>我的工作区</strong><small>个人空间</small></span></div>
+      <div className="workspace"><span className="avatar">F</span><span><strong>{home?.workspace?.name ?? '访客工作区'}</strong></span></div>
       <button className="new-button" onClick={() => {setPage('首页'); setExample(false); setTimeout(() => document.getElementById('idea')?.focus(), 0)}}><Plus size={17}/> 新建项目</button>
       <nav aria-label="侧边导航">
         {[[LayoutGrid, '首页'], [FolderOpen, '我的项目'], [Compass, '发现']].map(([Icon, name]) =>
@@ -52,7 +55,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       </nav>
       {projects.length > 0 && <div className="recents"><small>最近打开</small>{projects.slice(0, 5).map(p =>
         <a href={'/projects/' + p.id} key={p.id}><FolderOpen size={14}/>{p.title}</a>)}</div>}
-      <div className="sidebar-foot"><span className="avatar personal">访</span><span><strong>访客工作区</strong><small>此浏览器保存项目</small></span></div>
+      <a className="sidebar-foot" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
     </aside>
     <main className="dashboard-body">
       <div className="dash-top"><span>{page}</span>{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div>

@@ -7,7 +7,7 @@ export type Project = ProjectSummary & {
   messages: {id: number; role: string; text: string}[];
   plans: {id: string; text: string; approved: string | null}[];
 }
-export type Home = {projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; example: {id: string; label: string; url: string}}
+export type Home = {account: {id:string; email:string; display:string; theme:string; mode:'build'|'plan'} | null; workspace: {id:string; name:string} | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; example: {id: string; label: string; url: string}}
 export type Selection = {path: string; selector: string; tag: string; text: string}
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'

@@ -36,6 +36,30 @@ export function openStore(root) {
     );
     CREATE INDEX IF NOT EXISTS versions_project ON versions(project, created);
   `)
+  const migrations = [
+    `CREATE TABLE accounts (
+      id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
+      recovery TEXT NOT NULL, display TEXT NOT NULL, theme TEXT NOT NULL DEFAULT 'system',
+      mode TEXT NOT NULL DEFAULT 'build'
+    );
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL);
+    CREATE TABLE workspaces (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, personal INTEGER NOT NULL);
+    CREATE UNIQUE INDEX personal_workspace ON workspaces(owner) WHERE personal=1;
+    ALTER TABLE projects ADD COLUMN workspace TEXT REFERENCES workspaces(id);
+    CREATE INDEX projects_workspace ON projects(workspace,created);`
+  ]
+  for (const [index, sql] of migrations.entries()) {
+    if (db.prepare('PRAGMA user_version').get().user_version > index) continue
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(sql)
+      db.exec(`PRAGMA user_version = ${index + 1}; COMMIT`)
+    } catch (error) {
+      db.exec('ROLLBACK')
+      db.close()
+      throw error
+    }
+  }
   return {
     all(sql, ...values) { return db.prepare(sql).all(...values) },
     get(sql, ...values) { return db.prepare(sql).get(...values) },
