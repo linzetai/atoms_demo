@@ -137,16 +137,28 @@ export async function createPlatform(config, override, plugins = []) {
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return {runId: runs.enqueue(p, kind, prompt)}
   })
-  app.post('/api/projects/:id/plans/:plan/approve', async request => {
+  function ownedPlan(request) {
     const p = project(request)
     const plan = runs.get(request.params.plan)
     if (!plan || plan.project !== p.id || plan.kind !== 'plan' || plan.state !== 'succeeded') throw failure(404, '计划不存在')
+    return {p,plan}
+  }
+  app.post('/api/projects/:id/plans/:plan/revise', async request => {
+    const {plan} = ownedPlan(request)
+    const text = input(request.body?.text, 12000)
+    const saved = db.run(`INSERT INTO plans VALUES(?,?,NULL)
+      ON CONFLICT(id) DO UPDATE SET text=excluded.text WHERE plans.approved IS NULL`, plan.id, text)
+    if (!saved.changes) throw failure(409, '已批准的计划不能修改')
+    return {ok: true}
+  })
+  app.post('/api/projects/:id/plans/:plan/approve', async request => {
+    const {p,plan} = ownedPlan(request)
     return db.tx(() => {
       const current = db.get('SELECT * FROM plans WHERE id=?', plan.id)
       if (current?.approved) return {runId: current.approved}
       busy(p)
       generationReady(request.owner)
-      const text = input(request.body?.text ?? plan.result, 12000)
+      const text = input(request.body?.text ?? current?.text ?? plan.result, 12000)
       const runId = runs.enqueue(p, 'build', `原始需求\n${plan.prompt}\n\n已批准的方案\n${text}`)
       db.run('INSERT INTO plans VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,approved=excluded.approved', plan.id, text, runId)
       return {runId}

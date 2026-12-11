@@ -33,11 +33,12 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
     return result
   }, [route])
   useEffect(() => { void reload().catch(e => setError(e.message)) }, [reload])
-  const watched = project?.runs.filter(inProgress).map(run => run.id).join(',') ?? ''
-  const latest = project?.runs[0]?.id
+  const recent = project?.runs[0]
+  const watched = project?.runs.filter(run =>
+    run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
   useEffect(() => {
-    if (!latest) return
-    const sources = [...new Set([latest, ...watched.split(',').filter(Boolean)])].map(id => {
+    if (!watched) return
+    const sources = watched.split(',').map(id => {
       const stream = new EventSource('/api' + route + '/runs/' + id + '/events')
       stream.onmessage = event => {
         const entry = JSON.parse(event.data) as Activity
@@ -50,7 +51,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
       return stream
     })
     return () => sources.forEach(stream => stream.close())
-  }, [route, latest, watched, reload])
+  }, [route, watched, reload])
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
   const versionRoute = version ? route + '/versions/' + version.id : ''
   useEffect(() => {
@@ -103,7 +104,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
   }
   if (!project) return <main className="loading"><a href="/">返回首页</a><h1>{error || '正在打开项目…'}</h1></main>
   const running = project.runs.some(inProgress)
-  const plan = project.plans.find(item => !item.approved)
+  const plan = project.plans[0]?.approved ? undefined : project.plans[0]
   const currentRuns = project.runs[0]?.race ? project.runs.filter(run => run.race === project.runs[0].race) : project.runs.slice(0,1)
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
   const submit = () => {
@@ -129,6 +130,8 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
           {plan && <div className="plan-card"><strong>构建方案</strong>
             <textarea aria-label="修订计划" value={planEdit?.id === plan.id ? planEdit.text : plan.text}
               onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>
+            <button className="quiet" disabled={pending || planEdit?.id !== plan.id}
+              onClick={() => void mutate('/plans/' + plan.id + '/revise',{text:planEdit?.text}, () => setPlanEdit(undefined))}>保存计划</button>
             <button className="primary" disabled={running || pending} onClick={() => void mutate('/plans/' + plan.id + '/approve', {
               text: planEdit?.id === plan.id ? planEdit.text : plan.text
             })}>批准并构建</button></div>}

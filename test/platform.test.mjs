@@ -51,9 +51,12 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.equal((await app.inject({method:'POST',url:'/api'+route+'/publish',headers:{cookie,origin:artifactOrigin}})).statusCode,403)
   await wait(runId)
   const approve = '/plans/' + runId + '/approve'
-  const first = await call(route + approve, {text:'补充上限'})
+  await call(route + '/plans/' + runId + '/revise', {text:'补充上限'})
+  assert.equal((await call(route)).plans[0].text,'补充上限')
+  const first = await call(route + approve, {})
   assert.deepEqual(await call(route + approve, {text:'重复批准'}),first)
   const ready = await wait(first.runId)
+  assert.match(ready.runs.find(run => run.id === first.runId).prompt,/补充上限/)
   const v1 = ready.draft
   assert.ok(v1)
   const events = (await query(route + '/runs/' + first.runId + '/events')).body
