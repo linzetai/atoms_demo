@@ -1,0 +1,204 @@
+import {useCallback, useEffect, useRef, useState} from 'react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, ExternalLink, GitCompareArrows, History, Monitor, MousePointer2, RefreshCw, Smartphone, Sparkles, Square, Terminal, Upload, Zap} from 'lucide-react'
+import {api, inProgress, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
+
+export function Editor({projectId, home}: {projectId: string; home?: Home}) {
+  const route = '/projects/' + projectId
+  const [project, setProject] = useState<Project>()
+  const [activities, setActivities] = useState<Record<string, Activity[]>>({})
+  const [choice, setChoice] = useState<string>()
+  const [panel, setPanel] = useState('预览')
+  const [mobileSide, setMobileSide] = useState('对话')
+  const [phone, setPhone] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selection, setSelection] = useState<Selection>()
+  const [nav, setNav] = useState('#/')
+  const [frameKey, setFrameKey] = useState(0)
+  const [frameError, setFrameError] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [mode, setMode] = useState('build')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const [planEdit, setPlanEdit] = useState<{id: string; text: string}>()
+  const [files, setFiles] = useState<string[]>([])
+  const [file, setFile] = useState('src/main.jsx')
+  const [code, setCode] = useState<{text: string; diff: string}>()
+  const [diff, setDiff] = useState(false)
+  const [records, setRecords] = useState<RecordItem[]>([])
+  const [publishOpen, setPublishOpen] = useState(false)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const reload = useCallback(async () => {
+    const result = await api<Project>(route)
+    setProject(result)
+    return result
+  }, [route])
+  useEffect(() => { void reload().catch(e => setError(e.message)) }, [reload])
+  const watched = project?.runs.filter(inProgress).map(run => run.id).join(',') ?? ''
+  const latest = project?.runs[0]?.id
+  useEffect(() => {
+    if (!latest) return
+    const sources = [...new Set([latest, ...watched.split(',').filter(Boolean)])].map(id => {
+      const stream = new EventSource('/api' + route + '/runs/' + id + '/events')
+      stream.onmessage = event => {
+        const entry = JSON.parse(event.data) as Activity
+        setActivities(prev => {
+          const entries = prev[id] ?? []
+          return entries.some(item => item.id === entry.id) ? prev : {...prev, [id]: [...entries, entry]}
+        })
+      }
+      stream.addEventListener('complete', () => {stream.close(); void reload().catch(e => setError(e.message))})
+      return stream
+    })
+    return () => sources.forEach(stream => stream.close())
+  }, [route, latest, watched, reload])
+  const version = project?.versions.find(item => item.id === (choice ?? project.draft))
+  const versionRoute = version ? route + '/versions/' + version.id : ''
+  useEffect(() => {
+    if (panel !== '代码' || !versionRoute) return
+    let current = true
+    void api<string[]>(versionRoute + '/files').then(result => {
+      if (!current) return
+      setFiles(result)
+      if (!result.includes(file)) setFile(result.find(item => item.startsWith('src/')) ?? result[0])
+    }).catch(e => setError(e.message))
+    return () => {current = false}
+  }, [panel, versionRoute, file])
+  useEffect(() => {
+    if (panel !== '代码' || !versionRoute || !file) return
+    let current = true
+    void api<{text: string; diff: string}>(versionRoute + '/file?path=' + encodeURIComponent(file))
+      .then(result => {if (current) setCode(result)}).catch(() => {if (current) setCode(undefined)})
+    return () => {current = false}
+  }, [panel, versionRoute, file])
+  const refreshRecords = useCallback(() => {
+    void api<RecordItem[]>(route + '/records').then(setRecords).catch(e => setError(e.message))
+  }, [route])
+  useEffect(() => {if (panel === '数据') refreshRecords()}, [panel, refreshRecords])
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null') return
+      const data = event.data
+      if (data?.type === 'atoms:route' && typeof data.path === 'string') setNav(data.path)
+      if (data?.type === 'atoms:error' && typeof data.text === 'string') setFrameError(data.text)
+      if (data?.type === 'atoms:element' && typeof data.selector === 'string' && typeof data.text === 'string') {
+        setSelection({selector:data.selector.slice(0,180), path:String(data.path).slice(0,120), tag:String(data.tag).slice(0,32), text:data.text.slice(0,160)})
+        setSelecting(false)
+        setMobileSide('对话')
+        document.getElementById('iteration')?.focus()
+      }
+    }
+    addEventListener('message', receive)
+    return () => removeEventListener('message', receive)
+  }, [])
+  const sendFrame = (data: object) => frame.current?.contentWindow?.postMessage(data, '*')
+  const mutate = async<T,>(path: string, data: object, done?: (result: T) => void) => {
+    setPending(true)
+    setError('')
+    try {
+      const result = await api<T>(route + path, data)
+      await reload()
+      done?.(result)
+    } catch (error) {setError((error as Error).message)}
+    finally {setPending(false)}
+  }
+  if (!project) return <main className="loading"><a href="/">返回首页</a><h1>{error || '正在打开项目…'}</h1></main>
+  const running = project.runs.some(inProgress)
+  const plan = project.plans.find(item => !item.approved)
+  const currentRuns = project.runs[0]?.race ? project.runs.filter(run => run.race === project.runs[0].race) : project.runs.slice(0,1)
+  const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
+  const submit = () => {
+    const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${prompt}` : prompt
+    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode}, () => {setPrompt(''); setSelection(undefined); setChoice(undefined)})
+  }
+  return <div className="editor-shell">
+    <header className="editor-head">
+      <div className="editor-title"><a className="icon-button" title="回到首页" href="/"><ArrowLeft size={17}/></a><span className="divider"/>
+        <strong title={project.title}>{project.title}</strong>{project.draft && <span className="badge">V{draftIndex}</span>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div>
+      <div className="editor-actions">{project.publicUrl && <a className="quiet public-link" href={project.publicUrl} target="_blank" rel="noreferrer">线上应用 <ExternalLink size={14}/></a>}
+        <button className="primary" disabled={!project.draft} onClick={() => setPublishOpen(true)}><Upload size={15}/>{project.published ? '发布管理' : '发布'}</button>
+      </div>
+    </header>
+    <div className="mobile-tabs tabs">{['对话','产物'].map(side => <button key={side} className={mobileSide === side ? 'selected' : ''} onClick={() => setMobileSide(side)}>{side}</button>)}</div>
+    <div className={'editor-grid mobile-' + (mobileSide === '产物' ? 'artifact' : 'chat')}>
+      <section className="conversation">
+        <header className="panel-heading"><Sparkles size={16}/> 项目对话 <span className="heading-spacer"/>{running && <span className="activity-dot">运行中</span>}</header>
+        <div className="conversation-scroll">
+          {project.messages.length === 0 && <p className="muted">描述你想如何修改这个应用。</p>}
+          {project.messages.filter(message => message.role !== 'plan').map(message =>
+            <div key={message.id} className={'message ' + message.role}><small>{message.role === 'user' ? '你' : 'Forma'}</small><p>{message.text}</p></div>)}
+          {plan && <div className="plan-card"><strong>构建方案</strong>
+            <textarea aria-label="修订计划" value={planEdit?.id === plan.id ? planEdit.text : plan.text}
+              onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>
+            <button className="primary" disabled={running || pending} onClick={() => void mutate('/plans/' + plan.id + '/approve', {
+              text: planEdit?.id === plan.id ? planEdit.text : plan.text
+            })}>批准并构建</button></div>}
+          {currentRuns.map(run => <details open key={run.id} className="activity">
+            <summary><Terminal size={15}/>{run.lane ? '候选 ' + run.lane : run.kind === 'plan' ? '规划过程' : '构建过程'} <span>{({running:'运行中', queued:'排队中', succeeded:'成功', failed:'失败', cancelled:'已取消'} as Record<string,string>)[run.state]}</span></summary>
+            <ol>{activities[run.id]?.map(event => <li key={event.id}>{event.text}</li>)}</ol>
+            {run.error && <p className="error">{run.error}</p>}
+            {inProgress(run) ? <button className="quiet" onClick={() => void mutate('/runs/' + run.id + '/cancel', {})}><Square size={13}/>取消</button>
+              : ['failed','cancelled'].includes(run.state) && <button className="quiet" disabled={running || pending} onClick={() => void mutate('/runs/' + run.id + '/retry', {})}><RefreshCw size={14}/>重试</button>}
+            {run.race && run.result && <div className="candidate-actions">
+              <button className="quiet" onClick={() => {setChoice(run.result!);setPanel('预览');setMobileSide('产物')}}>查看候选</button>
+              {project.versions.find(item => item.id === run.result)?.parent === project.draft &&
+                <button className="primary" disabled={pending} onClick={() => void mutate('/race/select',{version:run.result}, () => setChoice(undefined))}>选用候选 {run.lane}</button>}
+            </div>}
+          </details>)}
+        </div>
+        <form className="composer iteration" onSubmit={e => {e.preventDefault();submit()}}>
+          {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
+          <textarea id="iteration" aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="继续描述你想改什么…"/>
+          <div className="compose-actions"><select aria-label="运行方式" value={mode} onChange={e => setMode(e.target.value)}><option value="build">构建</option><option value="plan">计划</option>{home?.race && <option value="race">赛马</option>}</select>
+            <button className="send" aria-label="发送修改" disabled={running || pending || !prompt.trim()}><ArrowUp size={18}/></button></div>
+        </form>
+        {error && <p role="alert" className="error editor-error">{error}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
+      </section>
+      <section className="artifact-panel">
+        <div className="tabs artifact-tabs">
+          {[[Monitor,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].map(([Icon,name]) =>
+            <button className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => setPanel(String(name))}>{typeof Icon !== 'string' && <Icon size={16}/>} {String(name)}</button>)}
+          {choice && <button onClick={() => setChoice(undefined)}>返回当前版</button>}
+        </div>
+        {panel === '预览' && (version ? <>
+          <div className="preview-toolbar">
+            <button className={'icon-button ' + (!phone ? 'active' : '')} title="桌面预览" aria-label="桌面预览" onClick={() => setPhone(false)}><Monitor size={16}/></button>
+            <button className={'icon-button ' + (phone ? 'active' : '')} title="手机预览" aria-label="手机预览" onClick={() => setPhone(true)}><Smartphone size={16}/></button>
+            <span className="divider"/>
+            <select aria-label="预览页面" value={nav} onChange={e => {setNav(e.target.value);sendFrame({type:'atoms:navigate',path:e.target.value})}}>
+              {(version.routes.some(item => item.path === '#/') ? version.routes : [{label:'首页',path:'#/'},...version.routes]).map(item => <option key={item.path} value={item.path}>{item.label}</option>)}
+              {nav !== '#/' && !version.routes.some(item => item.path === nav) && <option value={nav}>{nav}</option>}
+            </select>
+            <span className="heading-spacer"/>
+            <button className={'quiet ' + (selecting ? 'active' : '')} aria-pressed={selecting} onClick={() => {
+              setSelecting(!selecting);sendFrame({type:'atoms:select',enabled:!selecting})
+            }}><MousePointer2 size={15}/>选择元素</button>
+            <button className="icon-button" aria-label="刷新预览" title="刷新预览" onClick={() => {setFrameError('');setFrameKey(frameKey + 1)}}><RefreshCw size={15}/></button>
+            <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>
+          </div>
+          <div className={'frame-surface ' + (phone ? 'phone' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true})}/></div>
+          {frameError && <p className="error">预览错误 · {frameError}</p>}
+        </> : <div className="preview-empty"><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '智能体正在工作' : '预览区'}</h2><p>第一个可运行版本会出现在这里。</p></div>)}
+        {panel === '代码' && <div className="code-panel">{version ?
+          <><div className="file-list"><strong>文件</strong>{files.map(name => <button key={name} className={file === name ? 'active' : ''} onClick={() => setFile(name)}>{name}</button>)}</div>
+            <div className="source-code"><div className="preview-toolbar"><strong>{file}</strong><span className="heading-spacer"/><button className="quiet" aria-pressed={diff} onClick={() => setDiff(!diff)}><GitCompareArrows size={15}/>{diff ? '查看源码' : '查看差异'}</button></div>
+              <pre>{diff ? code?.diff || '无文件差异' : code?.text || '正在读取…'}</pre></div></> : <div className="empty">构建成功后查看源码。</div>}</div>}
+        {panel === '历史' && <div className="list-panel"><h2>版本历史</h2>{project.versions.map((item,index) => <article key={item.id} className="version-item">
+          <div><strong>V{project.versions.length-index} · {item.label}</strong><small>{item.id === project.draft ? '当前草稿' : item.id === project.published ? '线上版本' : item.race ? '赛马候选' : item.id.slice(0,8)}</small></div>
+          <div className="version-actions"><button className="quiet" onClick={() => {setChoice(item.id);setPanel('预览')}}>预览</button>
+            <button className="quiet" disabled={running || pending || item.id === project.draft} onClick={() => void mutate('/versions/' + item.id + '/restore',{}, () => setChoice(undefined))}>恢复</button>
+            <button className="quiet" disabled={pending} onClick={() => void mutate<{id:string}>('/versions/' + item.id + '/clone',{}, result => location.assign('/projects/' + result.id))}>克隆</button>
+            <a className="quiet" href={'/api' + route + '/versions/' + item.id + '/export'}>ZIP</a></div>
+        </article>)}</div>}
+        {panel === '数据' && <div className="list-panel"><div className="section-line"><h2>应用记录</h2><button className="quiet" onClick={refreshRecords}><RefreshCw size={14}/>刷新</button></div>
+          {!records.length ? <div className="empty">通过生成应用提交的记录会显示在这里。</div> :
+            <table><thead><tr><th>环境</th><th>集合</th><th>内容</th></tr></thead><tbody>{records.map(record => <tr key={record.id}><td>{record.environment === 'live' ? '线上' : '预览'}</td><td>{record.collection}</td><td>{Object.entries(record.value).map(([key,value]) => key + ' = ' + value).join(' · ')}</td></tr>)}</tbody></table>}</div>}
+      </section>
+    </div>
+    {publishOpen && <div className="dialog-backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="发布应用">
+      <h2>发布应用</h2><p>{project.published === project.draft ? '当前草稿已上线。' : '将当前草稿发布到访客可访问的独立网址。'}</p>
+      {project.publicUrl && <a className="published-url" href={project.publicUrl} target="_blank" rel="noreferrer">{project.publicUrl}</a>}
+      <div className="dialog-actions"><button className="quiet" onClick={() => setPublishOpen(false)}>关闭</button>
+        <button className="primary" disabled={pending || project.draft === project.published} onClick={() => void mutate('/publish',{})}>{project.published ? '更新线上版本' : '确认发布'}</button></div>
+    </section></div>}
+  </div>
+}
