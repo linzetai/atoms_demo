@@ -1,0 +1,155 @@
+import Fastify from 'fastify'
+import {readFile, stat} from 'node:fs/promises'
+import {join} from 'node:path'
+
+const contentTypes = {
+  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
+  json: 'application/json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2'
+}
+
+export async function manifest(runs, version) {
+  if (!version) return {routes: [], collections: {}}
+  try {
+    const raw = JSON.parse(await readFile(join(runs.sourceDir(version.source), 'app.json'), 'utf8'))
+    const routes = Array.isArray(raw.routes) ? raw.routes.slice(0, 24).filter(item =>
+      typeof item?.label === 'string' && item.label.length <= 80 && /^#\/[\w/-]*$/.test(item.path)) : []
+    const collections = Object.fromEntries(Object.entries(raw.collections ?? {}).slice(0, 12).flatMap(([name, fields]) => {
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(name) || !fields || typeof fields !== 'object') return []
+      const schema = Object.entries(fields).filter(([key, type]) =>
+        /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key) && ['string', 'number', 'boolean'].includes(type))
+      return schema.length && schema.length <= 16 ? [[name, Object.fromEntries(schema)]] : []
+    }))
+    return {routes, collections}
+  } catch {
+    return {routes: [], collections: {}}
+  }
+}
+
+const bridge = `
+(() => {
+  const meta = window.__atoms;
+  window.atomsData = Object.freeze({
+    async create(collection, fields, key = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('')) {
+      const reply = await fetch(meta.base + '_data/' + encodeURIComponent(collection), {
+        method:'POST', credentials:'omit', headers:{'content-type':'application/json'},
+        body:JSON.stringify({fields,key})
+      });
+      if (!reply.ok) throw new Error('提交失败');
+      return reply.json();
+    }
+  });
+  if (!meta.preview || parent === window) return;
+  const send = (type, data) => parent.postMessage({type, ...data}, meta.platform);
+  let selecting = false;
+  const indicator = document.createElement('style');
+  indicator.textContent = 'html.atoms-select :hover {outline:2px solid #a389ff!important;cursor:crosshair!important}';
+  document.head.append(indicator);
+  const navigate = () => send('atoms:route', {path:location.hash || '#/'});
+  addEventListener('hashchange', navigate);
+  document.addEventListener('click', event => {
+    const path = event.target instanceof Element && event.target.closest('a')?.getAttribute('href');
+    if (!event.defaultPrevented && path && /^#\\/[\\w/-]*$/.test(path)) {
+      event.preventDefault();
+      location.hash = path;
+    }
+  });
+
+  addEventListener('error', event => send('atoms:error', {text:String(event.message).slice(0,240)}));
+  addEventListener('message', event => {
+    if (event.source !== parent || event.origin !== meta.platform) return;
+    if (event.data?.type === 'atoms:select') {
+      selecting = event.data.enabled === true;
+      document.documentElement.classList.toggle('atoms-select', selecting);
+    }
+    if (event.data?.type === 'atoms:navigate' && /^#\\/[\\w/-]*$/.test(event.data.path)) location.hash = event.data.path;
+  });
+  document.addEventListener('click', event => {
+    if (!selecting || !(event.target instanceof Element)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const node = event.target.closest('button,a,input,label,[id],[data-atom-id]') || event.target;
+    const tag = node.tagName.toLowerCase();
+    const selector = node.id ? '#' + CSS.escape(node.id) :
+      tag + ':nth-child(' + (Array.from(node.parentElement?.children || []).indexOf(node) + 1) + ')';
+    send('atoms:element', {path:location.hash || '#/', selector, tag, text:node.textContent.trim().slice(0,160)});
+    selecting = false;
+    document.documentElement.classList.remove('atoms-select');
+  }, true);
+  navigate();
+})();
+`
+
+export function createArtifacts(db, runs, config) {
+  const app = Fastify({bodyLimit: 16 * 1024, logger: false})
+  const rootFor = (scope, key) => {
+    if (scope === 'examples' && config.example?.id === key) return config.example
+    if (scope === 'preview') return runs.version(key)
+    if (scope === 'apps') {
+      const project = db.get('SELECT published FROM projects WHERE slug=?', key)
+      return project?.published ? runs.version(project.published) : null
+    }
+    return null
+  }
+  const origin = config.artifactOrigin
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.header('Access-Control-Allow-Origin', '*')
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('Referrer-Policy', 'no-referrer')
+  })
+  app.options('/:scope/:key/_data/:collection', async (_request, reply) =>
+    reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send())
+  app.post('/:scope/:key/_data/:collection', async (request, reply) => {
+    const {scope, key, collection} = request.params
+    const version = rootFor(scope, key)
+    const {fields, key: nonce} = request.body ?? {}
+    const schema = (await manifest(runs, version)).collections
+    const spec = Object.hasOwn(schema, collection) ? schema[collection] : null
+    if (!version || !spec) return reply.code(404).send({error: '集合不存在'})
+    if (!fields || typeof fields !== 'object' || !/^[\w-]{8,80}$/.test(nonce ?? '') ||
+        Object.keys(fields).length !== Object.keys(spec).length ||
+        Object.entries(spec).some(([name, type]) => typeof fields[name] !== type || String(fields[name]).length > 500)) {
+      return reply.code(400).send({error: '提交字段不符合数据定义'})
+    }
+    if (scope === 'examples') return {id: 'example'}
+    const environment = scope === 'apps' ? 'live' : 'preview'
+    const result = db.tx(() => {
+      const previous = db.get('SELECT id FROM records WHERE project=? AND environment=? AND collection=? AND nonce=?',
+        version.project, environment, collection, nonce)
+      if (previous) return previous
+      const {total} = db.get('SELECT count(*) AS total FROM records WHERE project=? AND environment=?',
+        version.project, environment)
+      if (total >= 1000) return null
+      const row = db.run('INSERT INTO records(project,environment,collection,nonce,value,created) VALUES(?,?,?,?,?,?)',
+        version.project, environment, collection, nonce, JSON.stringify(fields), Date.now())
+      return {id: row.lastInsertRowid}
+    })
+    return result ?? reply.code(429).send({error: '应用记录已达上限'})
+  })
+  app.get('/:scope/:key/*', async (request, reply) => {
+    const {scope, key} = request.params
+    const version = rootFor(scope, key)
+    const name = request.params['*'] || 'index.html'
+    if (!version || name.includes('..') || !/^[\w./-]+$/.test(name)) return reply.code(404).send()
+    const folder = runs.distDir(version.source)
+    const path = join(folder, name)
+    const type = contentTypes[name.split('.').at(-1)]
+    if (!type) return reply.code(404).send()
+    try {
+      const file = await stat(path)
+      if (!file.isFile() || file.size > 8 * 1024 * 1024) return reply.code(404).send()
+      reply.type(type).header('Cache-Control', scope === 'preview' || name.endsWith('.html') ? 'no-store' : 'public, max-age=86400')
+      if (!name.endsWith('.html')) return await readFile(path)
+      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
+      reply.header('Content-Security-Policy',
+        `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${origin} 'nonce-${nonce}'; style-src ${origin} 'unsafe-inline'; img-src ${origin} data:; font-src ${origin}; connect-src ${origin}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
+      const meta = JSON.stringify({base: `${origin}/${scope}/${key}/`, preview: scope !== 'apps', platform: config.platformOrigin})
+      const html = await readFile(path, 'utf8')
+      const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
+      return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html
+    } catch (error) {
+      if (error.code === 'ENOENT') return reply.code(404).send()
+      throw error
+    }
+  })
+  return app
+}
