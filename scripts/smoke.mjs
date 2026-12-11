@@ -68,10 +68,11 @@ const scenarios = [
     update:'只新增一个标题为「费用总览」的 h1，若有原来的 h1 直接更名，保留筛选。',
     async check(page,updated) {
       if (updated) await page.getByRole('heading',{name:'费用总览',exact:true}).waitFor()
-      await page.getByText('咖啡',{exact:true}).waitFor()
+      const coffee = page.getByRole('row').filter({hasText:'咖啡'})
+      await coffee.first().waitFor()
       await page.getByLabel('搜索费用',{exact:true}).fill('地铁')
-      await page.getByText('地铁',{exact:true}).waitFor()
-      assert.equal(await page.getByText('咖啡',{exact:true}).count(),0)
+      await page.getByRole('row').filter({hasText:'地铁'}).first().waitFor()
+      assert.equal(await coffee.count(),0)
     }}
 ]
 try {
