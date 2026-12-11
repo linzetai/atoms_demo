@@ -1,4 +1,4 @@
-import {useState, type FormEvent} from 'react'
+import {useEffect,useState, type FormEvent} from 'react'
 import {ArrowLeft} from 'lucide-react'
 import {CreditSettings} from './credits'
 import {WorkspaceSettings} from './workspaces'
@@ -6,7 +6,16 @@ import {api, type Home} from './api'
 
 export function Settings({home}: {home?: Home}) {
   const account = home?.account
-  const section = location.hash.slice(1)
+  const [section,setSection] = useState(location.hash.slice(1) || 'account')
+  useEffect(() => {
+    const navigate = () => {
+      setSection(location.hash.slice(1) || 'account')
+      setNote('')
+      setError('')
+    }
+    window.addEventListener('hashchange',navigate)
+    return () => window.removeEventListener('hashchange',navigate)
+  }, [])
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login')
   const [recovery, setRecovery] = useState('')
   const [error, setError] = useState('')
@@ -33,16 +42,20 @@ export function Settings({home}: {home?: Home}) {
   return <main className="settings">
     <a className="quiet settings-back" href="/"><ArrowLeft size={17}/>返回首页</a>
     <h1>设置</h1>
-    {home && section === 'credits' && <CreditSettings credits={home.credits} account={!!account}/>}
+    {!recovery && home && <nav className="settings-tabs" aria-label="设置导航">
+      {(account ? [['account','账户'],['workspace','工作区'],['credits','套餐与积分']]
+        : [['account','账户'],['credits','套餐与积分']]).map(([hash,label]) =>
+          <a key={hash} href={'#'+hash} aria-current={section === hash ? 'page' : undefined}>{label}</a>)}
+    </nav>}
     {recovery ? <section className="settings-panel">
       <h2>保存恢复码</h2>
       <p>邮箱和恢复码可用于重置密码。请将恢复码保存在安全的地方。</p>
       <output className="recovery-code">{recovery}</output>
       <a className="primary" href={returnTo}>继续</a>
-    </section> : account ? <>
-      {(section === 'workspace' || section.startsWith('invite=')) && <WorkspaceSettings workspace={home?.workspace} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>}
-      <a className="quiet" href="/settings#credits" onClick={() => {location.hash = 'credits';location.reload()}}>套餐与积分</a>
-      <a className="quiet" href="/settings#workspace" onClick={() => {if (section !== 'workspace') location.hash = 'workspace'; location.reload()}}>工作区设置</a>
+    </section> : home && section === 'credits' ? <CreditSettings credits={home.credits} account={!!account}/>
+      : account && (section === 'workspace' || section.startsWith('invite=')) ?
+        <WorkspaceSettings workspace={home?.workspace} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>
+      : account ? <>
       <form className="settings-panel" onSubmit={event => {
         event.preventDefault()
         const data = Object.fromEntries(new FormData(event.currentTarget))

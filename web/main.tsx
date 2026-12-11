@@ -86,11 +86,11 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       <button className="new-button" disabled={!canEdit} onClick={() => {setPage('首页'); setExample(false); setTimeout(() => document.getElementById('idea')?.focus(), 0)}}><Plus size={17}/> 新建项目</button>
       <nav aria-label="侧边导航">
         {[[LayoutGrid, '首页'], [FolderOpen, '我的项目'], [Compass, '发现']].map(([Icon, name]) =>
-          <button className={page === name ? 'current' : ''} key={String(name)} onClick={() => {setPage(String(name)); setExample(false)}}>{typeof Icon !== 'string' && <Icon size={17}/>} {String(name)}</button>)}
+          <button aria-current={page === name ? 'page' : undefined} className={page === name ? 'current' : ''} key={String(name)} onClick={() => {setPage(String(name)); setExample(false)}}>{typeof Icon !== 'string' && <Icon size={17}/>} {String(name)}</button>)}
       </nav>
       {projects.length > 0 && <div className="recents"><small>最近打开</small>{projects.slice(0, 5).map(p =>
         <a href={'/projects/' + p.id} key={p.id}><FolderOpen size={14}/>{p.title}</a>)}</div>}
-      <a className="sidebar-foot" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
+      <a className="sidebar-foot" aria-label="账户设置" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
     </aside>
     <main className="dashboard-body">
       <div className="dash-top"><span>{page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
@@ -98,13 +98,12 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         <div className="hero-content">
           <div className="hero-mark"><Sparkles size={24} strokeWidth={1.7}/></div>
           <h1>今天想做一个什么应用？</h1>
-          <p>描述你的想法。从第一版设计，到可以分享的应用。</p>
           <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); void create({mode,prompt})}}>
             <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="例如，做一个读书会报名应用，包含活动列表、详情和报名表…"/>
             <div className="compose-actions">
               <div className="segmented">
-                <button type="button" className={mode === 'build' ? 'selected' : ''} onClick={() => setMode('build')}><Zap size={15}/>构建</button>
-                <button type="button" className={mode === 'plan' ? 'selected' : ''} onClick={() => setMode('plan')}><ListChecks size={15}/>计划</button>
+                <button type="button" aria-pressed={mode === 'build'} className={mode === 'build' ? 'selected' : ''} onClick={() => setMode('build')}><Zap size={15}/>构建</button>
+                <button type="button" aria-pressed={mode === 'plan'} className={mode === 'plan' ? 'selected' : ''} onClick={() => setMode('plan')}><ListChecks size={15}/>计划</button>
               </div>
               <button className="send" aria-label="开始" disabled={pending || !prompt.trim() || !home || !canEdit}><ArrowUp size={18}/></button>
             </div>
