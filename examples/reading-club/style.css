@@ -1,0 +1,36 @@
+:root {font-family:system-ui,sans-serif;color:#223d36;background:#f7f4eb}
+* {box-sizing:border-box}
+body {margin:0}
+.site {max-width:1050px;margin:auto;padding:0 24px 44px}
+header {height:72px;border-bottom:1px solid #dcd8cb;display:flex;align-items:center;justify-content:space-between}
+a {color:inherit;text-decoration:none}
+header a {font-size:.87rem}
+.wordmark {display:flex;gap:10px;align-items:center}
+.wordmark span {display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#2c5247;color:white}
+.hero {min-height:255px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:32px 42px;background:#e6e8db;margin:24px 0 34px;border-radius:16px;overflow:hidden}
+.hero h1,.detail h1 {font-family:Georgia,"Songti SC",serif;font-size:clamp(2.2rem,7vw,4.5rem);margin:10px 0 14px;line-height:1.08;letter-spacing:-.05em}
+.eyebrow {color:#6c5941;font-size:.84rem;margin:0}
+.books {position:relative;flex:0 0 160px;height:145px}
+.books i {display:block;position:absolute;bottom:0;left:42px;width:72px;height:130px;border-radius:4px 11px 11px 4px;background:#517164;transform:rotate(-22deg);box-shadow:inset 10px 0 #ffffff22,0 6px 14px #16241944}
+.books i:nth-child(2) {left:60px;background:#c89860;transform:rotate(2deg)}
+.books i:nth-child(3) {left:83px;background:#8d5957;transform:rotate(17deg)}
+h2 {font-size:1.24rem;margin:0}
+.section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.filters {display:flex;gap:5px;flex-wrap:wrap}
+button,input {font:inherit}
+button {cursor:pointer}
+.filters button {border:1px solid #cfcbbd;border-radius:999px;padding:6px 10px;background:transparent;color:#314d44;font-size:.85rem}
+.filters button[aria-pressed=true] {background:#31554a;color:white;border-color:#31554a}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+article,.form-card {background:#fffdf7;border:1px solid #dfdbc9;border-radius:12px;padding:19px}
+article h3 {font-family:Georgia,"Songti SC",serif;font-size:1.4rem;margin:11px 0}
+article p,.detail p {line-height:1.6}
+article a,.back {font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.detail {max-width:660px;margin:24px auto}
+.back {display:inline-block;margin-bottom:24px}
+dl {display:flex;gap:36px;background:#ecede1;padding:17px;border-radius:9px}
+dt {color:#5d6556;font-size:.84rem}dd {margin:5px 0 0}
+form {display:grid;gap:8px;margin-top:12px}
+input {padding:9px;border:1px solid #b7bca9;border-radius:5px}
+form button {background:#31554a;color:white;border:0;padding:10px 14px;border-radius:6px;justify-self:start}
+@media(max-width:540px){.site{padding:0 15px 25px}.hero{padding:22px;min-height:170px}.books{flex-basis:70px;transform:scale(.55);transform-origin:left center}.books i{left:0}.books i:nth-child(2){left:15px}.books i:nth-child(3){left:33px}}

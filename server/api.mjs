@@ -8,10 +8,10 @@ import {failure, input} from './http.mjs'
 import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
-import {createBuilder, repo, prepareSource} from './build.mjs'
-import {fixtureGenerate} from './fixture.mjs'
+import {createBuilder, repo} from './build.mjs'
+import {prepareExample, readingClub} from './examples.mjs'
 
-const exampleId = 'reading-club'
+const exampleId = readingClub.id
 
 export async function createPlatform(config, override, plugins = []) {
   const db = openStore(config.root)
@@ -24,17 +24,16 @@ export async function createPlatform(config, override, plugins = []) {
     UNIQUE(project,environment,collection,nonce)
   )`)
   const runs = createRuns(db, config, override)
-  const example = {id: exampleId, source: exampleId, label: '城市读书会'}
+  const example = readingClub
   config.example = example
-  const exampleSrc = runs.sourceDir(exampleId)
-  if (!existsSync(join(runs.distDir(exampleId), 'index.html'))) {
+  const exampleSrc = runs.sourceDir(example.source)
+  if (!existsSync(join(runs.distDir(example.source), 'index.html'))) {
     await mkdir(exampleSrc, {recursive: true})
-    await prepareSource(null, exampleSrc)
-    await fixtureGenerate({run: {prompt: '城市读书会'}, dir: exampleSrc, emit() {}})
+    await prepareExample(exampleSrc)
     // Bundled example is authored locally and can be built before deploying the platform.
     const prebuilt = join(repo, 'dist', 'example')
-    if (existsSync(join(prebuilt, 'index.html'))) await cp(prebuilt, runs.distDir(exampleId), {recursive: true})
-    else await createBuilder({trusted: true})(exampleSrc, runs.distDir(exampleId), new AbortController().signal, () => {})
+    if (existsSync(join(prebuilt, 'index.html'))) await cp(prebuilt, runs.distDir(example.source), {recursive: true})
+    else await createBuilder({trusted: true})(exampleSrc, runs.distDir(example.source), new AbortController().signal, () => {})
   }
 
   const app = Fastify({logger: false, bodyLimit: 40 * 1024})
@@ -109,7 +108,7 @@ export async function createPlatform(config, override, plugins = []) {
       try {
         const version = uuid()
         await cp(exampleSrc, runs.sourceDir(version), {recursive: true})
-        await cp(runs.distDir(exampleId), runs.distDir(version), {recursive: true})
+        await cp(runs.distDir(example.source), runs.distDir(version), {recursive: true})
         db.tx(() => {
           db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', version, p.id, null, version, '读书会模板', Date.now(), null)
           db.run('UPDATE projects SET draft=? WHERE id=?', version, p.id)

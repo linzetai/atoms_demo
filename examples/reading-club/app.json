@@ -1,0 +1,9 @@
+{
+  "routes": [
+    {"label":"首页","path":"#/"},
+    {"label":"夜航西飞","path":"#/event"},
+    {"label":"长日将尽","path":"#/event-1"},
+    {"label":"植物的故事","path":"#/event-2"}
+  ],
+  "collections":{"registrations":{"name":"string","event":"string"}}
+}
