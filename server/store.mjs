@@ -1,0 +1,56 @@
+import {mkdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
+
+export function openStore(root) {
+  mkdirSync(root, {recursive: true, mode: 0o700})
+  const db = new DatabaseSync(join(root, 'atoms.sqlite'))
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
+      draft TEXT, published TEXT, slug TEXT UNIQUE, created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner, created);
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+      role TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS runs (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+      kind TEXT NOT NULL, prompt TEXT NOT NULL, base TEXT, state TEXT NOT NULL,
+      result TEXT, error TEXT, created INTEGER NOT NULL,
+      race TEXT, lane TEXT
+    );
+    CREATE INDEX IF NOT EXISTS runs_project ON runs(project, created);
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id),
+      kind TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS events_run ON events(run, id);
+    CREATE TABLE IF NOT EXISTS versions (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+      parent TEXT, source TEXT NOT NULL, label TEXT NOT NULL, created INTEGER NOT NULL,
+      race TEXT
+    );
+    CREATE INDEX IF NOT EXISTS versions_project ON versions(project, created);
+  `)
+  return {
+    all(sql, ...values) { return db.prepare(sql).all(...values) },
+    get(sql, ...values) { return db.prepare(sql).get(...values) },
+    run(sql, ...values) { return db.prepare(sql).run(...values) },
+    tx(work) {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const value = work()
+        db.exec('COMMIT')
+        return value
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+    close() { db.close() }
+  }
+}
