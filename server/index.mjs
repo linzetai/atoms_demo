@@ -2,6 +2,7 @@ import {resolve, join} from 'node:path'
 import {createPlatform} from './api.mjs'
 import {registerVersionRoutes} from './versions.mjs'
 import {registerPublishing} from './publishing.mjs'
+import {registerRace} from './race.mjs'
 
 const dev = process.env.ATOMS_DEV === '1'
 const fixture = process.env.ATOMS_FIXTURE === '1'
@@ -21,7 +22,7 @@ const config = {
   webRoot: dev ? undefined : join(process.cwd(), 'dist')
 }
 if (config.platformOrigin === config.artifactOrigin) throw new Error('平台和产物需使用不同来源')
-const {app,artifact} = await createPlatform(config, {}, [registerVersionRoutes, registerPublishing])
+const {app,artifact} = await createPlatform(config, {}, [registerVersionRoutes, registerPublishing, registerRace])
 await artifact.listen({port: Number(process.env.ATOMS_ARTIFACT_PORT ?? 3001), host: process.env.ATOMS_BIND ?? '127.0.0.1'})
 await app.listen({port: Number(process.env.ATOMS_API_PORT ?? 3000), host: process.env.ATOMS_BIND ?? '127.0.0.1'})
 console.log('Atoms platform', config.platformOrigin, '| artifacts', config.artifactOrigin)

@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import {mkdtemp, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout} from 'node:timers/promises'
+import {test} from 'node:test'
+import {unzipSync} from 'fflate'
+import {createPlatform} from '../server/api.mjs'
+import {registerVersionRoutes} from '../server/versions.mjs'
+import {registerPublishing} from '../server/publishing.mjs'
+import {registerRace} from '../server/race.mjs'
+
+const plugins = [registerVersionRoutes, registerPublishing, registerRace]
+
+test('项目权限、计划幂等、失败重试、版本、数据与赛马', {timeout: 50_000}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'atoms-api-'))
+  const platformOrigin = 'http://localhost:3000'
+  const artifactOrigin = 'http://127.0.0.1:3001'
+  const config = {root, platformOrigin, artifactOrigin, fixture: true, race: true, modelId: 'fixture', logErrors: true}
+  let {app,artifact,db} = await createPlatform(config, {}, plugins)
+  t.after(async () => {
+    await artifact.close()
+    await app.close()
+    await rm(root, {recursive: true, force: true})
+  })
+  const home = await app.inject('/api/home')
+  const cookie = home.headers['set-cookie'].split(';')[0]
+  const query = (url, data) => app.inject({
+    url: '/api' + url, method: data ? 'POST' : 'GET', headers: {cookie, origin: platformOrigin}, payload: data
+  })
+  const call = async (url, data) => {
+    const response = await query(url, data)
+    assert.equal(response.statusCode, 200, response.body)
+    return response.json()
+  }
+  const {id,runId} = await call('/projects', {mode:'plan',prompt:'做活动报名'})
+  const route = '/projects/' + id
+  const wait = async (id, state = 'succeeded') => {
+    for (let attempt=0; attempt<160; attempt++) {
+      const project = await call(route)
+      const run = project.runs.find(item => item.id === id)
+      if (!['queued','running'].includes(run?.state)) {
+        assert.equal(run?.state, state, run?.error)
+        return project
+      }
+      await setTimeout(75)
+    }
+    assert.fail('运行超时')
+  }
+  assert.equal((await app.inject('/api' + route)).statusCode,404)
+  assert.equal((await app.inject({method:'POST',url:'/api'+route+'/publish',headers:{cookie,origin:artifactOrigin}})).statusCode,403)
+  await wait(runId)
+  const approve = '/plans/' + runId + '/approve'
+  const first = await call(route + approve, {text:'补充上限'})
+  assert.deepEqual(await call(route + approve, {text:'重复批准'}),first)
+  const ready = await wait(first.runId)
+  const v1 = ready.draft
+  assert.ok(v1)
+  const events = (await query(route + '/runs/' + first.runId + '/events')).body
+  assert.match(events,/构建完成/)
+  const cursor = [...events.matchAll(/^id: (\d+)/gm)].at(-1)[1]
+  const replay = await query(route + '/runs/' + first.runId + '/events?after=' + cursor)
+  assert.doesNotMatch(replay.body,/^id:/m)
+  const bad = await call(route + '/runs', {prompt:'[fail]'})
+  assert.equal((await wait(bad.runId,'failed')).draft,v1)
+  const retried = await call(route + '/runs/' + bad.runId + '/retry', {})
+  assert.equal((await wait(retried.runId,'failed')).draft,v1)
+  const {url} = await call(route + '/publish', {})
+  const publicPath = new URL(url).pathname
+  assert.equal((await artifact.inject(publicPath)).statusCode,200)
+  const send = (path,key,name) => artifact.inject({method:'POST',url:path + '_data/registrations',payload:{key,fields:{name}}})
+  assert.equal((await send(publicPath,'unique-public','线上用户')).statusCode,200)
+  assert.equal((await send(publicPath,'unique-public','重复提交')).statusCode,200)
+  assert.equal((await send('/preview/' + v1 + '/','unique-preview','预览用户')).statusCode,200)
+  const records = await call(route + '/records')
+  assert.deepEqual(records.map(row => row.environment),['preview','live'])
+  assert.equal((await artifact.inject(publicPath + '_data/registrations')).statusCode,404)
+  const race = await call(route + '/race', {prompt:'并行改版'})
+  await wait(race.runs[0])
+  const candidates = await wait(race.runs[1])
+  assert.equal(candidates.draft,v1)
+  await call(route + '/race/select', {version:race.runs[1]})
+  const update = await call(route + '/runs', {prompt:'新版，按钮改成预留席位'})
+  const v3 = (await wait(update.runId)).versions[0]
+  assert.equal(v3.parent, race.runs[1])
+  const file = await call(route + '/versions/' + v3.id + '/file?path=src%2Fmain.jsx')
+  assert.match(file.diff,/预留席位/)
+  assert.equal((await call(route)).published,v1)
+  assert.equal((await call(route + '/publish', {})).url,url)
+  const restore = await call(route + '/versions/' + v1 + '/restore',{})
+  assert.notEqual(restore.id,v1)
+  const clone = await call(route + '/versions/' + restore.id + '/clone',{})
+  assert.deepEqual(await call('/projects/' + clone.id + '/records'),[])
+  const download = await query(route + '/versions/' + restore.id + '/export')
+  assert.ok(unzipSync(download.rawPayload)['package-lock.json'])
+  assert.deepEqual(await call(route + '/records'),records)
+
+  const interrupted = 'test-interrupted-run'
+  db.run("INSERT INTO runs(id,project,kind,prompt,state,created) VALUES(?,?,?,?,'running',?)",
+    interrupted,id,'build','测试重启',Date.now())
+  await artifact.close()
+  await app.close()
+  ;({app,artifact,db} = await createPlatform(config, {}, plugins))
+  const reopened = await call(route)
+  assert.equal(reopened.draft,restore.id)
+  assert.equal(reopened.runs.find(run => run.id === interrupted).state,'failed')
+})
