@@ -9,13 +9,13 @@ ATOMS_DATA=/绝对路径/atoms-deploy/data
 ATOMS_API_PORT=4300
 ATOMS_ARTIFACT_PORT=4301
 ATOMS_ORIGIN=https://公网IP
-ATOMS_ARTIFACT_ORIGIN=https://公网IP:8443
+ATOMS_ARTIFACT_ORIGIN=https://公网IP/runtime
 ATOMS_RACE=0
 ```
 
 将 `atoms.service` 安装到 `~/.config/systemd/user/`，执行 `systemctl --user daemon-reload` 及 `systemctl --user enable --now atoms.service`。部署新版时切换 `current` 再重启。为应用数据保留独立目录。
 
-Caddy 反代两个来源，通过 TLS-ALPN-01 在 443 获取并续期公网 IP 短期证书。需要 443 与 8443 公网入站。使用 `Caddyfile`、独立的持久证书卷和 `ATOMS_PUBLIC_IP`。TLS 挑战使用 443，可沿用现有服务的 80 端口配置。[Caddy 证书配置](https://caddyserver.com/docs/caddyfile/directives/tls) · [Let's Encrypt 验证方式](https://letsencrypt.org/docs/challenge-types/)
+Caddy 反代两个来源，通过 TLS-ALPN-01 在 443 获取并续期公网 IP 短期证书。当前发布使用公网 443。产物请求只经 /runtime/ 转发，直接打开或嵌入时均由 CSP sandbox 创建不透明来源。资源和数据请求的 CSP 只授权该前缀。8443 对公网可达时可以用独立端口来源。使用 `Caddyfile`、独立的持久证书卷和 `ATOMS_PUBLIC_IP`。TLS 挑战使用 443，可沿用现有服务的 80 端口配置。[Caddy 证书配置](https://caddyserver.com/docs/caddyfile/directives/tls) · [Let's Encrypt 验证方式](https://letsencrypt.org/docs/challenge-types/)
 
 ```bash
 node scripts/backup.mjs /绝对路径/data /绝对路径/new-backup

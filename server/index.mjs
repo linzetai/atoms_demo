@@ -21,7 +21,11 @@ const config = {
   logErrors: true,
   webRoot: dev ? undefined : join(process.cwd(), 'dist')
 }
-if (config.platformOrigin === config.artifactOrigin) throw new Error('平台和产物需使用不同来源')
+const platform = new URL(config.platformOrigin)
+const artifactUrl = new URL(config.artifactOrigin)
+if (artifactUrl.origin === platform.origin && artifactUrl.pathname !== '/runtime') {
+  throw new Error('共用 HTTPS 入口时，产物应通过 /runtime 路由进入沙箱服务')
+}
 const {app,artifact} = await createPlatform(config, {}, [registerVersionRoutes, registerPublishing, registerRace])
 await artifact.listen({port: Number(process.env.ATOMS_ARTIFACT_PORT ?? 3001), host: process.env.ATOMS_BIND ?? '127.0.0.1'})
 await app.listen({port: Number(process.env.ATOMS_API_PORT ?? 3000), host: process.env.ATOMS_BIND ?? '127.0.0.1'})

@@ -15,8 +15,13 @@
 
 https://{$ATOMS_PUBLIC_IP} {
 	import ip_certificate
-	reverse_proxy 127.0.0.1:4300 {
-		flush_interval -1
+	handle_path /runtime/* {
+		reverse_proxy 127.0.0.1:4301
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4300 {
+			flush_interval -1
+		}
 	}
 }
 

@@ -40,7 +40,15 @@ test('从计划到点选修改、发布和访客报名', async ({page,browser}, 
   const visitor = await browser.newContext()
   try {
     const published = await visitor.newPage()
-    await published.goto(link)
+    const response = await published.goto(link)
+    expect(response.headers()['content-security-policy']).toContain('sandbox allow-scripts allow-forms')
+    expect(await published.evaluate(() => self.origin)).toBe('null')
+    if (process.env.ATOMS_SHARED_ENTRY) {
+      expect(response.headers()['content-security-policy']).toContain('connect-src http://localhost:3180/runtime/')
+      expect(await published.evaluate(async () => {
+        try {await fetch('/api/home');return false} catch {return true}
+      })).toBe(true)
+    }
     await published.getByRole('link',{name:'活动详情'}).click()
     await published.getByLabel('姓名').fill('线上读者')
     await published.getByRole('button',{name:'预留席位'}).click()
@@ -59,7 +67,7 @@ test('手机首页可打开、预览并克隆示例', async ({page}) => {
   await page.goto('/')
   await page.getByRole('button',{name:/城市读书会/}).click()
   const example = page.frameLocator('iframe[title="发现应用预览"]')
-  await example.getByRole('link',{name:'活动详情'}).click()
+  await example.getByRole('link',{name:'活动详情',exact:true}).click()
   await expect(example.getByLabel('姓名')).toBeVisible()
   await page.getByRole('button',{name:'克隆为项目'}).click()
   await page.getByRole('button',{name:'产物',exact:true}).click()

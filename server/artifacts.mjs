@@ -91,6 +91,7 @@ export function createArtifacts(db, runs, config) {
     return null
   }
   const origin = config.artifactOrigin
+  const source = new URL(origin).pathname === '/' ? origin : origin + '/'
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Access-Control-Allow-Origin', '*')
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -141,7 +142,7 @@ export function createArtifacts(db, runs, config) {
       if (!name.endsWith('.html')) return await readFile(path)
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
       reply.header('Content-Security-Policy',
-        `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${origin} 'nonce-${nonce}'; style-src ${origin} 'unsafe-inline'; img-src ${origin} data:; font-src ${origin}; connect-src ${origin}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
+        `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}'; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source}; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
       const meta = JSON.stringify({base: `${origin}/${scope}/${key}/`, preview: scope !== 'apps', platform: config.platformOrigin})
       const html = await readFile(path, 'utf8')
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
