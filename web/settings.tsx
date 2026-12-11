@@ -1,5 +1,6 @@
 import {useState, type FormEvent} from 'react'
 import {ArrowLeft} from 'lucide-react'
+import {CreditSettings} from './credits'
 import {WorkspaceSettings} from './workspaces'
 import {api, type Home} from './api'
 
@@ -32,6 +33,7 @@ export function Settings({home}: {home?: Home}) {
   return <main className="settings">
     <a className="quiet settings-back" href="/"><ArrowLeft size={17}/>返回首页</a>
     <h1>设置</h1>
+    {home && section === 'credits' && <CreditSettings credits={home.credits} account={!!account}/>}
     {recovery ? <section className="settings-panel">
       <h2>保存恢复码</h2>
       <p>邮箱和恢复码可用于重置密码。请将恢复码保存在安全的地方。</p>
@@ -39,6 +41,7 @@ export function Settings({home}: {home?: Home}) {
       <a className="primary" href={returnTo}>继续</a>
     </section> : account ? <>
       {(section === 'workspace' || section.startsWith('invite=')) && <WorkspaceSettings workspace={home?.workspace} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>}
+      <a className="quiet" href="/settings#credits" onClick={() => {location.hash = 'credits';location.reload()}}>套餐与积分</a>
       <a className="quiet" href="/settings#workspace" onClick={() => {if (section !== 'workspace') location.hash = 'workspace'; location.reload()}}>工作区设置</a>
       <form className="settings-panel" onSubmit={event => {
         event.preventDefault()
@@ -67,7 +70,7 @@ export function Settings({home}: {home?: Home}) {
         await api('/session/logout', {})
         location.assign('/')
       })}>退出登录</button>
-    </> : home && <form className="settings-panel" onSubmit={auth} key={mode}>
+    </> : home && section !== 'credits' && <form className="settings-panel" onSubmit={auth} key={mode}>
       <h2>{mode === 'register' ? '创建账号' : mode === 'reset' ? '重置密码' : '登录 Forma'}</h2>
       {mode === 'register' && <label>显示名<input name="display" required maxLength={64} autoComplete="nickname"/></label>}
       <label>邮箱<input name="email" type="email" required autoComplete="username" maxLength={254}/></label>

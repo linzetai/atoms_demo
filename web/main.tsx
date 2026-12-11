@@ -92,7 +92,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       <a className="sidebar-foot" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
     </aside>
     <main className="dashboard-body">
-      <div className="dash-top"><span>{page}</span>{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div>
+      <div className="dash-top"><span>{page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
       {page === '首页' && <section className="hero">
         <div className="hero-content">
           <div className="hero-mark"><Sparkles size={24} strokeWidth={1.7}/></div>
@@ -114,7 +114,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         </div>
       </section>}
       <section className="library">
-        {(error || initialError) && <p className="error" role="alert">{error || initialError}</p>}
+        {(error || initialError) && <p className="error" role="alert">{error || initialError}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}</p>}
         {page === '首页' ? <div className="tabs library-tabs">{['发现','我的项目','模板'].map(item =>
           <button key={item} className={tab === item ? 'selected' : ''} onClick={() => {setTab(item); setExample(false)}}>{item}</button>)}</div>
           : <h2>{page}</h2>}

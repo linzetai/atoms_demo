@@ -117,7 +117,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
     <header className="editor-head">
       <div className="editor-title"><a className="icon-button" title="回到首页" href="/"><ArrowLeft size={17}/></a><span className="divider"/>
         <strong title={project.title}>{project.title}</strong>{project.draft && <span className="badge">V{draftIndex}</span>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div>
-      <div className="editor-actions">{project.publicUrl && <a className="quiet public-link" href={project.publicUrl} target="_blank" rel="noreferrer">线上应用 <ExternalLink size={14}/></a>}
+      <div className="editor-actions"><a className="quiet balance-link" href="/settings#credits">{project.credits.available} 积分</a>{project.publicUrl && <a className="quiet public-link" href={project.publicUrl} target="_blank" rel="noreferrer">线上应用 <ExternalLink size={14}/></a>}
         {canPublish && <button className="primary" disabled={!project.draft} onClick={() => setPublishOpen(true)}><Upload size={15}/>{project.published ? '发布管理' : '发布'}</button>}
       </div>
     </header>
@@ -153,10 +153,10 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
           <textarea id="iteration" aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="继续描述你想改什么…"/>
-          <div className="compose-actions"><select aria-label="运行方式" value={mode} onChange={e => setMode(e.target.value)}><option value="build">构建</option><option value="plan">计划</option>{home?.race && <option value="race">赛马</option>}</select>
+          <div className="compose-actions"><select aria-label="运行方式" value={mode} onChange={e => setMode(e.target.value)}><option value="build">构建</option><option value="plan">计划</option>{project.canRace && <option value="race">赛马</option>}</select>
             <button className="send" aria-label="发送修改" disabled={running || pending || !prompt.trim()}><ArrowUp size={18}/></button></div>
         </form>}
-        {error && <p role="alert" className="error editor-error">{error}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
+        {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
       </section>
       <section className="artifact-panel">
         <div className="tabs artifact-tabs">
