@@ -1,3 +1,4 @@
+import {applyTheme} from './theme'
 import {useEffect,useState, type FormEvent} from 'react'
 import {ArrowLeft} from 'lucide-react'
 import {CreditSettings} from './credits'
@@ -61,7 +62,7 @@ export function Settings({home}: {home?: Home}) {
         const data = Object.fromEntries(new FormData(event.currentTarget))
         void perform(async () => {
           const saved = await api<NonNullable<Home['account']>>('/account', data)
-          document.documentElement.dataset.theme = saved.theme
+          applyTheme(saved.theme)
           setNote('设置已保存')
         })
       }}>

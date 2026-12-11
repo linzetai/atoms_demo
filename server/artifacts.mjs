@@ -65,7 +65,7 @@ const bridge = `
   const send = (type, data) => parent.postMessage({type, ...data}, meta.platform);
   let selecting = false;
   const indicator = document.createElement('style');
-  indicator.textContent = 'html.atoms-select :hover {outline:2px solid #a389ff!important;cursor:crosshair!important}';
+  indicator.textContent = 'html.atoms-select :hover {outline:2px solid #4267ff!important;cursor:crosshair!important}';
   document.head.append(indicator);
   const navigate = () => send('atoms:route', {path:location.hash || '#/'});
   addEventListener('hashchange', navigate);

@@ -1,3 +1,4 @@
+import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, BookOpen, Boxes, Compass, FolderOpen, LayoutGrid, ListChecks, Plus, ScanLine, Sparkles, Zap} from 'lucide-react'
@@ -16,7 +17,7 @@ function App() {
   const [home, setHome] = useState<Home>()
   const [error, setError] = useState('')
   useEffect(() => { void api<Home>('/home').then(setHome).catch(e => setError(e.message)) }, [])
-  useEffect(() => { document.documentElement.dataset.theme = home?.account?.theme ?? 'system' }, [home])
+  useEffect(() => { applyTheme(home?.account?.theme ?? 'system') }, [home])
   if (location.pathname === '/settings') return <Settings key={home ? 'ready' : 'loading'} home={home}/>
   const project = /^\/projects\/([0-9a-f-]+)$/.exec(location.pathname)?.[1]
   return project ? <Editor projectId={project} home={home}/> : <Dashboard key={home?.account?.id ?? 'guest'} home={home} initialError={error}/>
