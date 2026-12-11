@@ -1,0 +1,689 @@
+{
+  "cpus": 2,
+  "totalMiB": 1960,
+  "minimumAvailableMiB": 1372,
+  "maximumUsedMiB": 588,
+  "ordinary": [
+    {
+      "id": "983e8241-cfbb-4186-8959-de769c394cd3",
+      "state": "succeeded",
+      "result": "983e8241-cfbb-4186-8959-de769c394cd3",
+      "durationMs": 22147,
+      "tools": [
+        "list_files",
+        "read_file index.html",
+        "read_file src/main.jsx",
+        "read_file package.json",
+        "read_file vite.config.mjs",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/style.css",
+        "write_file src/main.jsx",
+        "write_file 返回错误",
+        "write_file src/main.jsx",
+        "build_app"
+      ],
+      "buildMs": 1061,
+      "queuedMs": 3
+    },
+    {
+      "id": "581728fb-c7f2-443f-a734-5597ec4b879f",
+      "state": "succeeded",
+      "result": "581728fb-c7f2-443f-a734-5597ec4b879f",
+      "durationMs": 26194,
+      "tools": [
+        "list_files",
+        "read_file index.html",
+        "read_file src/main.jsx",
+        "read_file package.json",
+        "write_file index.html",
+        "write_file app.json",
+        "write_file src/calculator.js",
+        "write_file src/styles.css",
+        "write_file 返回错误",
+        "write_file src/styles.css",
+        "write_file src/Calculator.jsx",
+        "write_file src/About.jsx",
+        "write_file src/main.jsx",
+        "build_app"
+      ],
+      "buildMs": 1000,
+      "queuedMs": 6
+    },
+    {
+      "id": "97057f8e-9021-44cd-b4fe-111215db09ea",
+      "state": "succeeded",
+      "result": "97057f8e-9021-44cd-b4fe-111215db09ea",
+      "durationMs": 19138,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file 返回错误",
+        "read_file index.html",
+        "read_file src/main.jsx",
+        "read_file package.json",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/main.jsx",
+        "write_file src/styles.css",
+        "build_app"
+      ],
+      "buildMs": 1110,
+      "queuedMs": 5
+    }
+  ],
+  "race": [
+    {
+      "id": "65c891d0-b96d-43d2-bf7f-718ef6814d54",
+      "state": "succeeded",
+      "result": "65c891d0-b96d-43d2-bf7f-718ef6814d54",
+      "durationMs": 33304,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file src/main.jsx",
+        "read_file index.html",
+        "read_file package.json",
+        "read_file vite.config.mjs",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/main.jsx",
+        "write_file src/styles.css",
+        "write_file src/main.jsx",
+        "build_app",
+        "read_file src/main.jsx",
+        "build_app"
+      ],
+      "buildMs": 1318,
+      "queuedMs": 5
+    },
+    {
+      "id": "35744d20-34b1-4079-9e1e-82d0ad47e7f9",
+      "state": "succeeded",
+      "result": "35744d20-34b1-4079-9e1e-82d0ad47e7f9",
+      "durationMs": 37354,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file src/main.jsx",
+        "read_file index.html",
+        "read_file package.json",
+        "read_file vite.config.mjs",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/events.js",
+        "write_file src/styles.css",
+        "write_file 返回错误",
+        "write_file src/styles.css",
+        "write_file src/main.jsx",
+        "build_app"
+      ],
+      "buildMs": 919,
+      "queuedMs": 7
+    }
+  ],
+  "probeCount": 139,
+  "failedProbes": 0,
+  "p95Ms": 8,
+  "probes": [
+    {
+      "status": 200,
+      "ms": 9
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 9
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 9
+    },
+    {
+      "status": 200,
+      "ms": 10
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 14
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 2
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 4
+    },
+    {
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "status": 200,
+      "ms": 5
+    },
+    {
+      "status": 200,
+      "ms": 4
+    }
+  ]
+}

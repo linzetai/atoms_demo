@@ -1,0 +1,103 @@
+{
+  "model": "deepseek-flash",
+  "scenarios": [
+    {
+      "scenario": "reading-club",
+      "project": "0009d7ba-f204-4ecf-9dd5-88198a79f988",
+      "history": [
+        {
+          "id": "ce1ea821-7596-4af8-9d94-397237366862",
+          "state": "succeeded",
+          "durationMs": 7059,
+          "tools": [
+            "list_files",
+            "read_file index.html",
+            "read_file src/main.jsx",
+            "read_file package.json"
+          ],
+          "buildMs": 0,
+          "queuedMs": 1
+        },
+        {
+          "id": "b79ea1de-9cf8-4068-8f33-1cabe2cb0745",
+          "state": "succeeded",
+          "result": "b79ea1de-9cf8-4068-8f33-1cabe2cb0745",
+          "durationMs": 38217,
+          "tools": [
+            "list_files",
+            "read_file index.html",
+            "read_file src/main.jsx",
+            "read_file package.json",
+            "write_file index.html",
+            "write_file app.json",
+            "write_file src/main.jsx",
+            "write_file 返回错误",
+            "write_file src/main.jsx",
+            "write_file src/styles.css",
+            "build_app"
+          ],
+          "buildMs": 1553,
+          "queuedMs": 0
+        },
+        {
+          "id": "f30c924d-083f-46b1-bcc7-e2caa9847a6d",
+          "state": "succeeded",
+          "result": "f30c924d-083f-46b1-bcc7-e2caa9847a6d",
+          "durationMs": 15100,
+          "tools": [
+            "list_files",
+            "read_file src/main.jsx",
+            "read_file app.json",
+            "write_file src/main.jsx",
+            "build_app"
+          ],
+          "buildMs": 1418,
+          "queuedMs": 1
+        }
+      ],
+      "publishedVerified": true
+    },
+    {
+      "scenario": "expenses",
+      "project": "73ab8b83-af91-408e-885c-5ed30d4b3ffc",
+      "history": [
+        {
+          "id": "fbd1e67c-9320-4e9a-8e1f-996c6078f8d1",
+          "state": "succeeded",
+          "result": "fbd1e67c-9320-4e9a-8e1f-996c6078f8d1",
+          "durationMs": 19105,
+          "tools": [
+            "list_files",
+            "read_file index.html",
+            "read_file src/main.jsx",
+            "read_file package.json",
+            "write_file app.json",
+            "write_file index.html",
+            "write_file src/main.jsx",
+            "write_file src/styles.css",
+            "build_app"
+          ],
+          "buildMs": 1186,
+          "queuedMs": 3
+        },
+        {
+          "id": "50b120e1-6242-4c76-8029-d7c8bedb3c21",
+          "state": "succeeded",
+          "result": "50b120e1-6242-4c76-8029-d7c8bedb3c21",
+          "durationMs": 11073,
+          "tools": [
+            "list_files",
+            "read_file src/main.jsx",
+            "read_file app.json",
+            "read_file src/styles.css",
+            "write_file src/main.jsx",
+            "build_app"
+          ],
+          "buildMs": 1219,
+          "queuedMs": 0
+        }
+      ],
+      "publishedVerified": false
+    }
+  ]
+}
