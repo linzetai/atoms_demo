@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process'
 import {cp, mkdir, readFile, readdir, realpath, rm, stat, symlink} from 'node:fs/promises'
-import {join, resolve, sep} from 'node:path'
+import {join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
 
@@ -29,7 +29,7 @@ export async function listFiles(dir, prefix = '') {
 
 export async function readSource(dir, name) {
   const path = await realpath(sourceFile(dir, name))
-  if (!path.startsWith(resolve(dir) + sep) || (await stat(path)).size > maxBytes) {
+  if (!path.startsWith(await realpath(dir) + sep) || (await stat(path)).size > maxBytes) {
     throw new Error('文件超过读取范围')
   }
   return readFile(path, 'utf8')
