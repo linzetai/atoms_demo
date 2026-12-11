@@ -1,0 +1,129 @@
+{
+  "model": "deepseek-flash",
+  "scenarios": [
+    {
+      "scenario": "reading-club",
+      "project": "67c58e37-eb83-4858-ba3a-749e25c477de",
+      "runs": [
+        {
+          "id": "6782e55b-4ae4-4c95-a0c2-bfaeeb41b1bc",
+          "durationMs": 9278,
+          "state": "succeeded",
+          "tools": [
+            "list_files",
+            "read_file app.json",
+            "read_file 返回错误",
+            "read_file index.html",
+            "read_file src/main.jsx",
+            "read_file package.json"
+          ]
+        },
+        {
+          "id": "2dac276d-b386-4e2f-be76-01c7d00da47c",
+          "durationMs": 25144,
+          "state": "succeeded",
+          "tools": [
+            "list_files",
+            "read_file src/main.jsx",
+            "read_file index.html",
+            "read_file package.json",
+            "read_file vite.config.mjs",
+            "read_file 返回错误",
+            "write_file app.json",
+            "write_file index.html",
+            "write_file src/styles.css",
+            "write_file src/main.jsx",
+            "write_file src/App.jsx",
+            "write_file src/Home.jsx",
+            "write_file src/Event.jsx",
+            "build_app"
+          ]
+        },
+        {
+          "id": "b71bc381-cc3c-4019-b2a2-585b5bd0e6fc",
+          "durationMs": 9066,
+          "state": "succeeded",
+          "tools": [
+            "list_files",
+            "read_file src/Event.jsx",
+            "write_file src/Event.jsx",
+            "build_app"
+          ]
+        }
+      ],
+      "publishedVerified": true
+    },
+    {
+      "scenario": "expenses",
+      "project": "d0d33f8a-704e-4f03-878c-b6b6441461a4",
+      "runs": [
+        {
+          "id": "5191e455-efe5-438e-ac64-c95c80d34653",
+          "durationMs": 17099,
+          "state": "succeeded",
+          "tools": [
+            "list_files",
+            "read_file app.json",
+            "read_file 返回错误",
+            "read_file src/main.jsx",
+            "read_file index.html",
+            "read_file package.json",
+            "write_file app.json",
+            "write_file index.html",
+            "write_file src/main.jsx",
+            "write_file src/styles.css",
+            "build_app"
+          ]
+        },
+        {
+          "id": "6d27a473-face-4cdc-9af1-dc42d59fb443",
+          "durationMs": 8062,
+          "state": "succeeded",
+          "tools": [
+            "list_files",
+            "read_file src/main.jsx",
+            "read_file src/styles.css",
+            "read_file app.json",
+            "write_file src/main.jsx",
+            "build_app"
+          ]
+        }
+      ],
+      "publishedVerified": false
+    }
+  ],
+  "todo": {
+    "id": "cca4b444-ea18-4674-ba46-c95444753258",
+    "run": {
+      "id": "1ebb3731-73ca-47ca-b006-b84671cfbc4a",
+      "state": "succeeded",
+      "result": "1ebb3731-73ca-47ca-b006-b84671cfbc4a",
+      "durationMs": 17095,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file 返回错误",
+        "read_file src/main.jsx",
+        "read_file index.html",
+        "read_file vite.config.mjs",
+        "read_file package.json",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file src/styles.css",
+        "write_file src/main.jsx",
+        "write_file index.html",
+        "build_app"
+      ],
+      "buildMs": 1451,
+      "queuedMs": 4
+    },
+    "model": "deepseek-flash",
+    "verified": [
+      "create",
+      "reload",
+      "update",
+      "visitor-isolation",
+      "delete"
+    ]
+  }
+}

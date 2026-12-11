@@ -1,0 +1,33 @@
+{
+  "release": "33738ec",
+  "origin": "https://101.33.196.77",
+  "legacy": [
+    {
+      "url": "https://101.33.196.77/runtime/apps/40b2cb23-cb1c-422a/",
+      "status": 200,
+      "heading": "周末待办"
+    },
+    {
+      "url": "https://101.33.196.77/runtime/apps/6e5583a8-21e6-4d79/",
+      "status": 200,
+      "heading": "城市读书会"
+    },
+    {
+      "url": "https://101.33.196.77/runtime/apps/ff774fbd-a6f1-488d/",
+      "status": 200,
+      "heading": "准备好了吗？"
+    }
+  ],
+  "privateTodo": {
+    "url": "https://101.33.196.77/runtime/apps/8db781f5-129c-4284/",
+    "run": "985f2f82-adb3-4cb0-9354-b1756a6061c1",
+    "verified": [
+      "create",
+      "reload",
+      "update",
+      "visitor-isolation",
+      "delete",
+      "reopen"
+    ]
+  }
+}

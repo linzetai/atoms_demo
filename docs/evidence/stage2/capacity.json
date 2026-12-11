@@ -1,0 +1,123 @@
+{
+  "cpus": 2,
+  "totalMiB": 1960,
+  "minimumAvailableMiB": 1153,
+  "maximumUsedMiB": 806,
+  "ordinary": [
+    {
+      "id": "ede9daad-6976-4cd2-bcb9-c11c7c175100",
+      "state": "succeeded",
+      "result": "ede9daad-6976-4cd2-bcb9-c11c7c175100",
+      "durationMs": 16166,
+      "tools": [
+        "list_files",
+        "read_file src/main.jsx",
+        "read_file index.html",
+        "read_file package.json",
+        "read_file vite.config.mjs",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/main.jsx",
+        "write_file src/styles.css",
+        "build_app"
+      ],
+      "buildMs": 1579,
+      "queuedMs": 4
+    },
+    {
+      "id": "f77058ff-19ca-4d58-aacd-eae37507d8bd",
+      "state": "succeeded",
+      "result": "f77058ff-19ca-4d58-aacd-eae37507d8bd",
+      "durationMs": 24233,
+      "tools": [
+        "list_files",
+        "read_file src/main.jsx",
+        "read_file index.html",
+        "read_file package.json",
+        "write_file app.json",
+        "write_file src/main.jsx",
+        "write_file src/styles.css",
+        "write_file src/main.jsx",
+        "write_file index.html",
+        "build_app"
+      ],
+      "buildMs": 1373,
+      "queuedMs": 9
+    },
+    {
+      "id": "eeb8765b-f4ae-463a-825c-2b87969fac9c",
+      "state": "succeeded",
+      "result": "eeb8765b-f4ae-463a-825c-2b87969fac9c",
+      "durationMs": 23180,
+      "tools": [
+        "list_files",
+        "read_file index.html",
+        "read_file src/main.jsx",
+        "read_file package.json",
+        "read_file vite.config.mjs",
+        "read_file 返回错误",
+        "write_file app.json",
+        "write_file index.html",
+        "write_file src/data.js",
+        "write_file src/styles.css",
+        "write_file 返回错误",
+        "write_file src/styles.css",
+        "write_file src/main.jsx",
+        "build_app"
+      ],
+      "buildMs": 1037,
+      "queuedMs": 9
+    }
+  ],
+  "race": [
+    {
+      "id": "cb65d4b6-91a3-4e65-b4d2-34454f5356f5",
+      "state": "succeeded",
+      "result": "cb65d4b6-91a3-4e65-b4d2-34454f5356f5",
+      "durationMs": 18178,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file src/main.jsx",
+        "read_file src/style.css",
+        "read_file index.html",
+        "read_file package.json",
+        "write_file index.html",
+        "write_file app.json",
+        "write_file src/main.jsx",
+        "write_file src/style.css",
+        "build_app"
+      ],
+      "buildMs": 1104,
+      "queuedMs": 2
+    },
+    {
+      "id": "428e46a2-bb7c-4d85-b93b-87bf39141a61",
+      "state": "succeeded",
+      "result": "428e46a2-bb7c-4d85-b93b-87bf39141a61",
+      "durationMs": 22215,
+      "tools": [
+        "list_files",
+        "read_file app.json",
+        "read_file index.html",
+        "read_file src/main.jsx",
+        "read_file src/style.css",
+        "read_file package.json",
+        "write_file app.json",
+        "write_file src/main.jsx",
+        "write_file src/style.css",
+        "write_file 返回错误",
+        "write_file src/style.css",
+        "build_app"
+      ],
+      "buildMs": 1053,
+      "queuedMs": 3
+    }
+  ],
+  "probeCount": 112,
+  "failedProbes": 0,
+  "p95Ms": 15,
+  "oomEvents": 0,
+  "unexpectedRestarts": 0
+}

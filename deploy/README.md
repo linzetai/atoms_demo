@@ -1,6 +1,6 @@
 # 部署、证书和恢复
 
-本机先完成测试和 `npm run build`。发布归档包含 `dist/`、`server/`、`scaffold/`、锁文件和目标架构的生产依赖。容器构建器在本机按目标架构构建和导出，在服务器用 `docker load` 加载，并标记为 `atoms-builder:1`。
+本机先完成测试和 `npm run build`。发布归档包含 `dist/`、`server/`、`examples/`、`scaffold/`、`scripts/`、包清单、锁文件和目标架构的生产依赖。容器构建器在本机按目标架构构建和导出，在服务器用 `docker load` 加载，并标记为 `atoms-builder:1`。
 
 API 在服务器用 Node 22.22.1 运行。安装用户级 `atoms.service` 前，建立 `~/atoms-deploy/current` 指向当前发布目录，并在权限为 600 的 `~/atoms-deploy/environment` 配置模型密钥和下列值。
 
@@ -21,4 +21,4 @@ Caddy 反代两个来源，通过 TLS-ALPN-01 在 443 获取并续期公网 IP �
 node scripts/backup.mjs /绝对路径/data /绝对路径/new-backup
 ```
 
-备份包括一致的 SQLite 快照及快照引用的源码和静态产物。恢复前保留当前目录，将 `ATOMS_DATA` 指向备份副本，启动后检查项目版本及持久记录。可通过把 `current` 切回上一个发布目录回滚平台版本。应用版本回滚通过平台编辑器进行。
+备份包括一致的 SQLite 快照及快照引用的源码和静态产物。恢复前保留当前目录，将 `ATOMS_DATA` 指向备份副本，启动后检查项目版本及持久记录。跨数据库版本发布前，先在备份副本演练升级，对比项目、版本和表单记录，并打开原发布链接。需要回退时保留升级后的数据，按旧版数据库兼容情况选择恢复点，避免丢失发布后的写入。应用版本回滚通过平台编辑器进行。
