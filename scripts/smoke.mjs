@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {readFile, writeFile, mkdir} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
+import {verifyTodo} from './live-todo.mjs'
 import {client} from './live-client.mjs'
 
 process.env.ATOMS_TEST_ACCOUNT ??= '1'
-const {call,wait,info} = await client(process.env.ATOMS_TEST_ORIGIN ?? 'http://localhost:3000')
+const session = await client(process.env.ATOMS_TEST_ORIGIN ?? 'http://localhost:3000')
+const {call,wait,info} = session
 assert.equal(info.mode, 'live', '真实验收要求运行中的平台连接实际模型')
 let report = {model:info.model, scenarios:[]}
 const evidenceDir = process.env.ATOMS_EVIDENCE ?? '.data/live-evidence'
@@ -27,14 +29,17 @@ async function verify(scenario, sessionPage) {
     history.push(result.evidence)
   }
   const preview = result.state.versions.find(item => item.id === result.state.draft).previewUrl
-  await sessionPage.goto(preview)
-  await scenario.check(sessionPage)
+  const openPreview = async url => {
+    await sessionPage.goto(url)
+    return new URL(sessionPage.url()).pathname === '/app-view'
+      ? sessionPage.frameLocator('iframe[title="应用"]') : sessionPage
+  }
+  await scenario.check(await openPreview(preview))
   const update = await call(route + '/runs',{prompt:scenario.update})
   result = await wait(created.id, update.runId)
   history.push(result.evidence)
   const latest = result.state.versions.find(item => item.id === result.state.draft).previewUrl
-  await sessionPage.goto(latest)
-  await scenario.check(sessionPage,true)
+  await scenario.check(await openPreview(latest),true)
   await sessionPage.screenshot({path:evidenceDir + '/' + scenario.name + '.png'})
   let publishedVerified = false
   if (scenario.name === 'reading-club') {
@@ -85,5 +90,8 @@ try {
       console.log(evidence.scenario, evidence.history.map(run => run.id).join(', '), '通过')
       await writeFile(evidenceDir + '/report.json', JSON.stringify(report,null,2))
     } finally {await page.close()}
+  }
+  if (!process.env.ATOMS_SCENARIO || process.env.ATOMS_SCENARIO === 'todo') {
+    await verifyTodo(session,browser,evidenceDir)
   }
 } finally { await browser.close() }

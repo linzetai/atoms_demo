@@ -8,28 +8,51 @@ const contentTypes = {
 }
 
 export async function manifest(runs, version) {
-  if (!version) return {routes: [], collections: {}}
+  if (!version) return {routes: [], collections: {}, privateCollections:{}}
   try {
     const raw = JSON.parse(await readFile(join(runs.sourceDir(version.source), 'app.json'), 'utf8'))
     const routes = Array.isArray(raw.routes) ? raw.routes.slice(0, 24).filter(item =>
       typeof item?.label === 'string' && item.label.length <= 80 && /^#\/[\w/-]*$/.test(item.path)) : []
+    const privateCollections = Object.create(null)
     const collections = Object.fromEntries(Object.entries(raw.collections ?? {}).slice(0, 12).flatMap(([name, fields]) => {
       if (!/^[a-z][a-z0-9_]{0,39}$/.test(name) || !fields || typeof fields !== 'object') return []
-      const schema = Object.entries(fields).filter(([key, type]) =>
+      const privateMode = fields.mode === 'private' && typeof fields.fields === 'object' && fields.fields
+      const schema = Object.entries(privateMode ? fields.fields : fields).filter(([key, type]) =>
         /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key) && ['string', 'number', 'boolean'].includes(type))
+      if (privateMode) {
+        if (schema.length && schema.length <= 16 && schema.every(([key]) => key !== 'id')) privateCollections[name] = Object.fromEntries(schema)
+        return []
+      }
       return schema.length && schema.length <= 16 ? [[name, Object.fromEntries(schema)]] : []
     }))
-    return {routes, collections}
+    return {routes, collections, privateCollections}
   } catch {
-    return {routes: [], collections: {}}
+    return {routes: [], collections: {}, privateCollections:{}}
   }
 }
 
 const bridge = `
 (() => {
   const meta = window.__atoms;
+  function data(action,collection,fields,id,key) {
+    if (parent === window) return Promise.reject(new Error('请通过应用入口打开'));
+    const channel = new MessageChannel();
+    return new Promise((resolve,reject) => {
+      const timeout = setTimeout(() => {channel.port1.close();reject(new Error('数据请求超时'));},15000);
+      channel.port1.onmessage = event => {
+        clearTimeout(timeout);channel.port1.close();
+        if (event.data.error) reject(new Error(event.data.error));
+        else resolve(event.data.result);
+      };
+      parent.postMessage({type:'forma:data',action,collection,fields,id,key},meta.platform,[channel.port2]);
+    });
+  }
   window.atomsData = Object.freeze({
+    list(collection) {return data('list',collection)},
+    update(collection,id,fields) {return data('update',collection,fields,id)},
+    delete(collection,id) {return data('delete',collection,undefined,id)},
     async create(collection, fields, key = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('')) {
+      if (meta.privateNames.includes(collection)) return data('create',collection,fields,undefined,key);
       const reply = await fetch(meta.base + '_data/' + encodeURIComponent(collection), {
         method:'POST', credentials:'omit', headers:{'content-type':'application/json'},
         body:JSON.stringify({fields,key})
@@ -152,7 +175,12 @@ export function createArtifacts(db, runs, config, preview) {
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
       reply.header('Content-Security-Policy',
         `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}'; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source}; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
-      const meta = JSON.stringify({base: `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`, preview: scope !== 'apps', platform: config.platformOrigin})
+      const privateNames = Object.keys((await manifest(runs,version)).privateCollections)
+      const base = `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`
+      if (privateNames.length && request.query.frame !== '1') {
+        return reply.redirect(config.platformOrigin + '/app-view?' + new URLSearchParams({scope,key,ticket:ticket ?? ''}))
+      }
+      const meta = JSON.stringify({base, privateNames, preview: scope !== 'apps', platform: config.platformOrigin})
       const html = await readFile(path, 'utf8')
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
       return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html

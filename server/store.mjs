@@ -71,7 +71,10 @@ export function openStore(root) {
     CREATE TABLE mutation_keys (
       actor TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, value TEXT NOT NULL,
       created INTEGER NOT NULL, PRIMARY KEY(actor,scope,id)
-    );`
+    );`,
+    `CREATE TABLE visitor_records (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL REFERENCES projects(id),
+      environment TEXT NOT NULL, collection TEXT NOT NULL, visitor TEXT NOT NULL, nonce TEXT NOT NULL, value TEXT NOT NULL,
+      UNIQUE(project,environment,collection,visitor,nonce));`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

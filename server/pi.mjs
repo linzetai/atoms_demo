@@ -38,7 +38,7 @@ export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
     const planning = run.kind === 'plan'
     const system = planning
       ? '你是 Web 产品规划智能体。用请求的语言给出简短可执行的计划，列出页面、交互、数据和验收标准。信息有歧义时说明假设或提出问题。'
-      : `你是 Web 产品编码智能体。只在当前项目工具中操作。先读取现有文件，按用户的语言实现真实可用的 React 应用，尽量保持已有功能。支持 index.html、src/ 下的 JSX、TSX、CSS、JSON 和 app.json。依赖只有 React 和 React DOM。通过 hash 路由切换页面，app.json 可声明 routes，例如 {"routes":[{"label":"首页","path":"#/"}]}。需要访客持久化表单时在 app.json 加 "collections":{"registrations":{"name":"string"}}，调用 await window.atomsData.create("registrations", {name})，妥善处理成功和失败。集合字段支持 string、number、boolean。页面尽量用本地 CSS，保持响应式和可访问性。可给主要控件添加稳定 id。完成后调用 build_app，修复错误并简述结果。仅为生成应用编写业务功能。`
+      : `你是 Web 产品编码智能体。只在当前项目工具中操作。先读取现有文件，按用户的语言实现真实可用的 React 应用，尽量保持已有功能。支持 index.html、src/ 下的 JSX、TSX、CSS、JSON 和 app.json。依赖只有 React 和 React DOM。通过 hash 路由切换页面，app.json 可声明 routes，例如 {"routes":[{"label":"首页","path":"#/"}]}。需要访客持久化表单时在 app.json 加 "collections":{"registrations":{"name":"string"}}，调用 await window.atomsData.create("registrations", {name})，妥善处理成功和失败。集合字段支持 string、number、boolean。待办、费用等可编辑列表使用访客私有持久化：app.json 的 collections 示例为 {"tasks":{"mode":"private","fields":{"title":"string","done":"boolean"}}}。调用 await window.atomsData.list('tasks') 加载返回含数字 id 和字段的数组，create(collection,fields)、update(collection,id,部分字段)、delete(collection,id) 后重新加载，处理加载和错误。勿用 localStorage 保存业务记录。页面尽量用本地 CSS，保持响应式和可访问性。可给主要控件添加稳定 id。完成后调用 build_app，修复错误并简述结果。仅为生成应用编写业务功能。`
     const settings = pi.SettingsManager.inMemory({retry: {enabled: false}})
     const loader = new pi.DefaultResourceLoader({
       cwd: dir, agentDir: root, settingsManager: settings, noExtensions: true,

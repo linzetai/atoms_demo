@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {failure, input} from './http.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
+import {registerPrivateData} from './private-data.mjs'
 import {createPreviewAccess} from './preview.mjs'
 import {createCredits} from './credits.mjs'
 import {openStore} from './store.mjs'
@@ -52,6 +53,7 @@ export async function createPlatform(config, override, plugins = []) {
   const {guestCount, requireAccount} = registerAccounts(app, db, config)
   registerWorkspaces(app, db, config, requireAccount)
   credits.register(app, requireAccount)
+  registerPrivateData(app,db,runs,preview)
   const actor = request => ({account:request.account?.id, guest:request.guest})
   const project = (request, required = request.method === 'GET' ? 'viewer' : 'editor') => {
     const row = db.get('SELECT * FROM projects WHERE id=?', request.params.id)
@@ -88,7 +90,11 @@ export async function createPlatform(config, override, plugins = []) {
   const projectData = async (p,request) => {
     const {owner: _owner, ...visible} = p
     const versions = db.all('SELECT * FROM versions WHERE project=? ORDER BY created DESC,rowid DESC', p.id)
-    const summaries = await Promise.all(versions.map(async v => ({...v, previewUrl: previewUrl(v,request), routes: (await manifest(runs, v)).routes})))
+    const summaries = await Promise.all(versions.map(async v => {
+      const info = await manifest(runs,v)
+      return {...v, previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+        ticket:preview.issue(request,v),routes:info.routes}
+    }))
     return {...visible, credits:credits.summary(request,p), canRace:config.race && credits.summary(request,p).plan === 'pro', versions: summaries,
       messages: db.all('SELECT id,role,text,created FROM messages WHERE project=? ORDER BY id', p.id),
       runs: db.all('SELECT * FROM runs WHERE project=? ORDER BY created DESC,rowid DESC', p.id),
@@ -98,6 +104,7 @@ export async function createPlatform(config, override, plugins = []) {
   }
 
   app.get('/api/health', async () => ({ok: true}))
+  app.get('/api/app-view', async () => ({artifactOrigin:config.artifactOrigin}))
   app.get('/api/home', async request => ({
     projects: request.workspace
       ? db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace=? ORDER BY created DESC', request.workspace.id)
@@ -256,6 +263,7 @@ export async function createPlatform(config, override, plugins = []) {
   if (config.webRoot) {
     await app.register(fastifyStatic, {root: config.webRoot, wildcard: false})
     app.get('/projects/:id', (_request, reply) => reply.sendFile('index.html'))
+    app.get('/app-view', (_request, reply) => reply.header('Content-Security-Policy',"frame-ancestors 'none'").sendFile('index.html'))
     app.get('/settings', (_request, reply) => reply.sendFile('index.html'))
   }
   app.addHook('onClose', async () => { await runs.close(); db.close() })

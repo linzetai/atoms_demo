@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, ExternalLink, GitCompareArrows, History, Monitor, MousePointer2, RefreshCw, Smartphone, Sparkles, Square, Terminal, Upload, Zap} from 'lucide-react'
+import {useDataBridge} from './app-view'
 import {api, inProgress, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
 
 export function Editor({projectId, home}: {projectId: string; home?: Home}) {
@@ -53,6 +54,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
     return () => sources.forEach(stream => stream.close())
   }, [route, watched, reload])
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
+  useDataBridge(frame,'preview',version?.id ?? '',version?.ticket)
   const versionRoute = version ? route + '/versions/' + version.id : ''
   useEffect(() => {
     if (panel !== '代码' || !versionRoute) return
@@ -180,7 +182,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
             <button className="icon-button" aria-label="刷新预览" title="刷新预览" onClick={() => {setFrameError('');setFrameKey(frameKey + 1)}}><RefreshCw size={15}/></button>
             <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>
           </div>
-          <div className={'frame-surface ' + (phone ? 'phone' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true})}/></div>
+          <div className={'frame-surface ' + (phone ? 'phone' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '')} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true})}/></div>
           {frameError && <p className="error">预览错误 · {frameError}</p>}
         </> : <div className="preview-empty"><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '智能体正在工作' : '预览区'}</h2><p>第一个可运行版本会出现在这里。</p></div>)}
         {panel === '代码' && <div className="code-panel">{version ?
@@ -195,7 +197,7 @@ export function Editor({projectId, home}: {projectId: string; home?: Home}) {
             <a className="quiet" href={'/api' + route + '/versions/' + item.id + '/export'}>ZIP</a></div>
         </article>)}</div>}
         {panel === '数据' && <div className="list-panel"><div className="section-line"><h2>应用记录</h2><button className="quiet" onClick={refreshRecords}><RefreshCw size={14}/>刷新</button></div>
-          {!records.length ? <div className="empty">通过生成应用提交的记录会显示在这里。</div> :
+          {!records.length ? <div className="empty">报名等表单提交的记录会显示在这里。访客的私有记录仅本人可见。</div> :
             <table><thead><tr><th>环境</th><th>集合</th><th>内容</th></tr></thead><tbody>{records.map(record => <tr key={record.id}><td>{record.environment === 'live' ? '线上' : '预览'}</td><td>{record.collection}</td><td>{Object.entries(record.value).map(([key,value]) => key + ' = ' + value).join(' · ')}</td></tr>)}</tbody></table>}</div>}
       </section>
     </div>

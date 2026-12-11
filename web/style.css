@@ -182,3 +182,4 @@ td, th { text-align: left; padding: 10px; border: 1px solid var(--line); overflo
 .plan-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .plan-grid > div { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 6px; }
 .usage-scroll { overflow: auto; }
+.public-app { width:100%; height:100dvh; display:block; border:0; }

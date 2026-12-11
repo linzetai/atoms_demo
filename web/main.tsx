@@ -4,6 +4,7 @@ import {ArrowLeft, ArrowUp, ArrowUpRight, BookOpen, Boxes, Compass, FolderOpen, 
 import {api, type Home} from './api'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
+import {AppView} from './app-view'
 import {Settings} from './settings'
 import './style.css'
 
@@ -133,4 +134,4 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(location.pathname === '/app-view' ? <AppView/> : <App/>)

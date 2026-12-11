@@ -40,7 +40,7 @@ npm run test:e2e
 
 ## 应用运行方式
 
-生成项目可使用 React、CSS 和哈希路由。通过 `app.json` 声明集合，用 `window.atomsData.create` 提交记录。创建者在编辑器查看预览与线上数据。导出的应用在独立部署时可接入自己的数据服务。
+生成项目可使用 React、CSS 和哈希路由。在 `app.json` 声明集合。报名表等仅提交集合用 `window.atomsData.create` 写入，项目所有者在编辑器查看预览与线上记录。待办等访客私有集合可声明为 `{"collections":{"tasks":{"mode":"private","fields":{"title":"string","done":"boolean"}}}}`。通过 `atomsData.list('tasks')` 读取本浏览器的记录，使用 `create(collection, fields)`、`update(collection, id, fields)` 和 `delete(collection, id)` 修改。预览和线上分别保存，回退版本保留数据，克隆项目从空集合开始。导出的应用在独立部署时可接入自己的数据服务。
 
 匿名工作区通过当前浏览器的 Cookie 找回。团队、支付和通用应用用户鉴权属于后续迭代。公开构建有共享额度，发布应用仍可通过独立网址使用。
 
