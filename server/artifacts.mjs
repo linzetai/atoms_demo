@@ -79,11 +79,14 @@ const bridge = `
 })();
 `
 
-export function createArtifacts(db, runs, config) {
+export function createArtifacts(db, runs, config, preview) {
   const app = Fastify({bodyLimit: 16 * 1024, logger: false})
-  const rootFor = (scope, key) => {
+  const rootFor = (scope, key, ticket) => {
     if (scope === 'examples' && config.example?.id === key) return config.example
-    if (scope === 'preview') return runs.version(key)
+    if (scope === 'preview') {
+      const version = runs.version(key)
+      return preview.check(version,ticket) ? version : null
+    }
     if (scope === 'apps') {
       const project = db.get('SELECT published FROM projects WHERE slug=?', key)
       return project?.published ? runs.version(project.published) : null
@@ -97,11 +100,13 @@ export function createArtifacts(db, runs, config) {
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'no-referrer')
   })
-  app.options('/:scope/:key/_data/:collection', async (_request, reply) =>
-    reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send())
-  app.post('/:scope/:key/_data/:collection', async (request, reply) => {
-    const {scope, key, collection} = request.params
-    const version = rootFor(scope, key)
+  const cors = async (_request, reply) =>
+    reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send()
+  app.options('/:scope/:key/_data/:collection', cors)
+  app.options('/preview/:key/:ticket/_data/:collection', cors)
+  const writeData = async (request, reply) => {
+    const {scope = 'preview', key, ticket, collection} = request.params
+    const version = rootFor(scope, key, ticket)
     const {fields, key: nonce} = request.body ?? {}
     const schema = (await manifest(runs, version)).collections
     const spec = Object.hasOwn(schema, collection) ? schema[collection] : null
@@ -125,11 +130,15 @@ export function createArtifacts(db, runs, config) {
       return {id: row.lastInsertRowid}
     })
     return result ?? reply.code(429).send({error: '应用记录已达上限'})
-  })
+  }
+  app.post('/:scope/:key/_data/:collection', writeData)
+  app.post('/preview/:key/:ticket/_data/:collection', writeData)
   app.get('/:scope/:key/*', async (request, reply) => {
     const {scope, key} = request.params
-    const version = rootFor(scope, key)
-    const name = request.params['*'] || 'index.html'
+    const parts = request.params['*'].split('/')
+    const ticket = scope === 'preview' ? parts.shift() : undefined
+    const version = rootFor(scope, key, ticket)
+    const name = parts.join('/') || 'index.html'
     if (!version || name.includes('..') || !/^[\w./-]+$/.test(name)) return reply.code(404).send()
     const folder = runs.distDir(version.source)
     const path = join(folder, name)
@@ -143,7 +152,7 @@ export function createArtifacts(db, runs, config) {
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
       reply.header('Content-Security-Policy',
         `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}'; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source}; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
-      const meta = JSON.stringify({base: `${origin}/${scope}/${key}/`, preview: scope !== 'apps', platform: config.platformOrigin})
+      const meta = JSON.stringify({base: `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`, preview: scope !== 'apps', platform: config.platformOrigin})
       const html = await readFile(path, 'utf8')
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
       return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html

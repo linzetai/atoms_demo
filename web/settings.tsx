@@ -1,5 +1,6 @@
 import {useState, type FormEvent} from 'react'
 import {ArrowLeft} from 'lucide-react'
+import {WorkspaceSettings} from './workspaces'
 import {api, type Home} from './api'
 
 export function Settings({home}: {home?: Home}) {
@@ -25,7 +26,7 @@ export function Settings({home}: {home?: Home}) {
     void perform(async () => {
       const result = await api<{recovery?: string}>('/session/' + mode, data)
       if (result.recovery) setRecovery(result.recovery)
-      else location.assign(returnTo)
+      else { location.hash = section; location.reload() }
     })
   }
   return <main className="settings">
@@ -37,6 +38,8 @@ export function Settings({home}: {home?: Home}) {
       <output className="recovery-code">{recovery}</output>
       <a className="primary" href={returnTo}>继续</a>
     </section> : account ? <>
+      {(section === 'workspace' || section.startsWith('invite=')) && <WorkspaceSettings workspace={home?.workspace} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>}
+      <a className="quiet" href="/settings#workspace" onClick={() => {if (section !== 'workspace') location.hash = 'workspace'; location.reload()}}>工作区设置</a>
       <form className="settings-panel" onSubmit={event => {
         event.preventDefault()
         const data = Object.fromEntries(new FormData(event.currentTarget))

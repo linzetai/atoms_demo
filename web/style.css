@@ -171,3 +171,10 @@ td, th { text-align: left; padding: 10px; border: 1px solid var(--line); overflo
 .settings-panel .primary { justify-self: start; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 12px; color: var(--accent); }
 .recovery-code { overflow-wrap: anywhere; padding: 12px; background: var(--tint); border-radius: 8px; font-family: monospace; }
+.workspace > div { min-width: 0; flex: 1; }
+.workspace select { background: transparent; border: 0; width: 100%; }
+.settings-actions { align-items: end; }
+.project-grid .project-card { display: block; padding: 0; }
+.project-link { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px; }
+.project-actions { display: flex; gap: 4px; padding: 0 8px 8px; }
+.project-actions input { max-width: 100%; }

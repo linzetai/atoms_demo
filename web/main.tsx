@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, BookOpen, Boxes, Compass, FolderOpen, LayoutGrid, ListChecks, Plus, ScanLine, Sparkles, Zap} from 'lucide-react'
 import {api, type Home} from './api'
 import {Editor} from './editor'
+import {WorkspacePicker} from './workspaces'
 import {Settings} from './settings'
 import './style.css'
 
@@ -39,16 +40,49 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       setPending(false)
     }
   }, [])
-  const projects = home?.projects ?? []
-  const list = <div className="project-grid">{projects.length ? projects.map(project =>
-    <a className="project-card" key={project.id} href={'/projects/' + project.id}>
-      <span className="card-symbol"><FolderOpen size={18}/></span><span><strong>{project.title}</strong><small>{project.published ? '已发布' : project.draft ? '草稿' : '项目'}</small></span><ArrowUpRight className="project-arrow" size={17}/>
-    </a>) : <div className="empty">创建应用后，你可以在这里重新打开它。</div>}</div>
+  const [updated, setUpdated] = useState<Home['projects']>()
+  const [archived, setArchived] = useState(false)
+  const [editing, setEditing] = useState('')
+  const all = updated ?? home?.projects ?? []
+  const projects = all.filter(item => !item.archived)
+  const canEdit = home?.workspace?.role !== 'viewer'
+  const mutateProject = async (id:string, action:string, body:object) => {
+    setError('')
+    setPending(true)
+    try {
+      await api('/projects/' + id + '/' + action, body)
+      setUpdated((await api<Home>('/home')).projects)
+      setEditing('')
+    } catch (e) {setError((e as Error).message)}
+    finally {setPending(false)}
+  }
+  const listed = archived ? all.filter(item => item.archived) : projects
+  const list = <>
+    <button className="quiet" onClick={() => setArchived(!archived)}>{archived ? '查看进行中的项目' : '查看已归档项目'}</button>
+    <div className="project-grid">{listed.length ? listed.map(project =>
+      <div className="project-card" key={project.id}>
+        <a className="project-link" href={'/projects/' + project.id}>
+          <span className="card-symbol"><FolderOpen size={18}/></span><span><strong>{project.title}</strong>
+          <small>{project.archived ? '已归档' : project.published ? '已发布' : project.draft ? '草稿' : '项目'}</small></span>
+          <ArrowUpRight className="project-arrow" size={17}/>
+        </a>
+        {canEdit && <div className="project-actions">{project.archived
+          ? <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'restore-project',{})}>恢复项目</button>
+          : editing === project.id ? <form className="settings-actions" onSubmit={e => {
+            e.preventDefault()
+            void mutateProject(project.id,'rename',{title:new FormData(e.currentTarget).get('title')})
+          }}><input aria-label="项目名称" name="title" defaultValue={project.title} maxLength={80} required/>
+            <button className="quiet" disabled={pending}>保存</button></form>
+          : <><button className="quiet" onClick={() => setEditing(project.id)}>重命名</button>
+            <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'archive',{})}>归档</button></>}
+        </div>}
+      </div>) : <div className="empty">{archived ? '还没有归档项目。' : '创建应用后，你可以在这里重新打开它。'}</div>}</div>
+  </>
   return <div className="dashboard">
     <aside className="sidebar">
       <Logo/>
-      <div className="workspace"><span className="avatar">F</span><span><strong>{home?.workspace?.name ?? '访客工作区'}</strong></span></div>
-      <button className="new-button" onClick={() => {setPage('首页'); setExample(false); setTimeout(() => document.getElementById('idea')?.focus(), 0)}}><Plus size={17}/> 新建项目</button>
+      <WorkspacePicker home={home}/>
+      <button className="new-button" disabled={!canEdit} onClick={() => {setPage('首页'); setExample(false); setTimeout(() => document.getElementById('idea')?.focus(), 0)}}><Plus size={17}/> 新建项目</button>
       <nav aria-label="侧边导航">
         {[[LayoutGrid, '首页'], [FolderOpen, '我的项目'], [Compass, '发现']].map(([Icon, name]) =>
           <button className={page === name ? 'current' : ''} key={String(name)} onClick={() => {setPage(String(name)); setExample(false)}}>{typeof Icon !== 'string' && <Icon size={17}/>} {String(name)}</button>)}
@@ -71,7 +105,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
                 <button type="button" className={mode === 'build' ? 'selected' : ''} onClick={() => setMode('build')}><Zap size={15}/>构建</button>
                 <button type="button" className={mode === 'plan' ? 'selected' : ''} onClick={() => setMode('plan')}><ListChecks size={15}/>计划</button>
               </div>
-              <button className="send" aria-label="开始" disabled={pending || !prompt.trim() || !home}><ArrowUp size={18}/></button>
+              <button className="send" aria-label="开始" disabled={pending || !prompt.trim() || !home || !canEdit}><ArrowUp size={18}/></button>
             </div>
           </form>
           <div className="suggestions">
@@ -86,10 +120,10 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           : <h2>{page}</h2>}
         {page === '我的项目' || (page === '首页' && tab === '我的项目') ? list : example && home ? <>
           <div className="example-toolbar"><button className="quiet" onClick={() => setExample(false)}><ArrowLeft size={16}/>返回</button>
-            <strong>城市读书会</strong><button className="primary" disabled={pending} onClick={() => void create({template: home.example.id})}>克隆为项目</button></div>
+            <strong>城市读书会</strong><button className="primary" disabled={pending || !canEdit} onClick={() => void create({template: home.example.id})}>克隆为项目</button></div>
           <iframe className="example-frame" title="发现应用预览" sandbox="allow-scripts allow-forms" src={home.example.url}/>
         </> : <div className="discover">
-          <button className="discover-card" onClick={() => home && (tab === '模板' && page === '首页' ? void create({template: home.example.id}) : setExample(true))}>
+          <button className="discover-card" onClick={() => home && (tab === '模板' && page === '首页' ? canEdit && void create({template: home.example.id}) : setExample(true))}>
             <div className="cover"><div className="cover-window"><span className="cover-icon"><BookOpen size={29}/></span><span>城市读书会</span><span className="cover-line"/><span className="cover-line short"/></div><div className="cover-bubble"><ScanLine size={24}/></div></div>
             <div className="discover-title"><span><strong>城市读书会</strong><small>活动展示与报名</small></span><ArrowUpRight size={18}/></div>
           </button>

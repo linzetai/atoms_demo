@@ -46,7 +46,16 @@ export function openStore(root) {
     CREATE TABLE workspaces (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, personal INTEGER NOT NULL);
     CREATE UNIQUE INDEX personal_workspace ON workspaces(owner) WHERE personal=1;
     ALTER TABLE projects ADD COLUMN workspace TEXT REFERENCES workspaces(id);
-    CREATE INDEX projects_workspace ON projects(workspace,created);`
+    CREATE INDEX projects_workspace ON projects(workspace,created);`,
+    `CREATE TABLE members (
+      workspace TEXT NOT NULL REFERENCES workspaces(id), account TEXT NOT NULL REFERENCES accounts(id),
+      role TEXT NOT NULL CHECK (role IN ('editor','viewer')), PRIMARY KEY(workspace,account)
+    );
+    CREATE TABLE invites (
+      id TEXT PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces(id),
+      role TEXT NOT NULL CHECK (role IN ('editor','viewer')), expires INTEGER NOT NULL
+    );
+    ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

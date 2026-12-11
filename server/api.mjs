@@ -6,6 +6,8 @@ import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
 import {registerAccounts} from './accounts.mjs'
+import {projectRole, registerWorkspaces} from './workspaces.mjs'
+import {createPreviewAccess} from './preview.mjs'
 import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
@@ -24,6 +26,7 @@ export async function createPlatform(config, override, plugins = []) {
     collection TEXT NOT NULL, nonce TEXT NOT NULL, value TEXT NOT NULL, created INTEGER NOT NULL,
     UNIQUE(project,environment,collection,nonce)
   )`)
+  const preview = createPreviewAccess(db)
   const runs = createRuns(db, config, override)
   const example = readingClub
   config.example = example
@@ -44,11 +47,16 @@ export async function createPlatform(config, override, plugins = []) {
     if (status === 500 && config.logErrors) console.error(error)
     reply.code(status).send({error: status === 500 ? '服务暂时不可用' : error.message})
   })
-  const {guestCount} = registerAccounts(app, db, config)
-  const project = request => {
-    const row = db.get('SELECT * FROM projects WHERE id=? AND owner=?', request.params.id, request.owner)
-    if (!row) throw failure(404, '项目不存在')
-    return row
+  const {guestCount, requireAccount} = registerAccounts(app, db, config)
+  registerWorkspaces(app, db, config, requireAccount)
+  const actor = request => ({account:request.account?.id, guest:request.guest})
+  const project = (request, required = request.method === 'GET' ? 'viewer' : 'editor') => {
+    const row = db.get('SELECT * FROM projects WHERE id=?', request.params.id)
+    const role = row && projectRole(db, row, actor(request))
+    if (!role) throw failure(404, '项目不存在')
+    if ((role === 'viewer' && required !== 'viewer') || (required === 'owner' && role !== 'owner')) throw failure(403, '权限不足')
+    if (row.archived && required !== 'viewer' && !request.url.endsWith('/restore-project')) throw failure(409, '请先恢复归档项目')
+    return {...row, role}
   }
   const getVersion = (p, key) => {
     const v = runs.version(key)
@@ -67,16 +75,17 @@ export async function createPlatform(config, override, plugins = []) {
     const all = db.get('SELECT count(*) AS total FROM runs WHERE created>?', Date.now() - 86400_000)
     if (total >= 12 || pending >= 6 || all.total >= config.dailyLimit) throw failure(429, '生成额度或队列达到上限，请稍后再试')
   }
-  const previewUrl = v => `${config.artifactOrigin}/preview/${v.id}/`
+  const previewUrl = (v, request) => `${config.artifactOrigin}/preview/${v.id}/${preview.issue(request,v)}/`
   const makeProject = (request, title) => {
+    if (request.workspace?.role === 'viewer') throw failure(403, '查看者不能创建项目')
     const id = uuid()
-    db.run('INSERT INTO projects(id,owner,title,created,workspace) VALUES(?,?,?,?,?)', id, request.owner, title, Date.now(), request.workspace?.id ?? null)
+    db.run('INSERT INTO projects(id,owner,title,created,workspace) VALUES(?,?,?,?,?)', id, request.workspace?.owner ?? request.owner, title, Date.now(), request.workspace?.id ?? null)
     return db.get('SELECT * FROM projects WHERE id=?', id)
   }
-  const projectData = async p => {
+  const projectData = async (p,request) => {
     const {owner: _owner, ...visible} = p
     const versions = db.all('SELECT * FROM versions WHERE project=? ORDER BY created DESC,rowid DESC', p.id)
-    const summaries = await Promise.all(versions.map(async v => ({...v, previewUrl: previewUrl(v), routes: (await manifest(runs, v)).routes})))
+    const summaries = await Promise.all(versions.map(async v => ({...v, previewUrl: previewUrl(v,request), routes: (await manifest(runs, v)).routes})))
     return {...visible, versions: summaries,
       messages: db.all('SELECT id,role,text,created FROM messages WHERE project=? ORDER BY id', p.id),
       runs: db.all('SELECT * FROM runs WHERE project=? ORDER BY created DESC,rowid DESC', p.id),
@@ -87,8 +96,10 @@ export async function createPlatform(config, override, plugins = []) {
 
   app.get('/api/health', async () => ({ok: true}))
   app.get('/api/home', async request => ({
-    projects: db.all('SELECT id,title,draft,published,created FROM projects WHERE owner=? ORDER BY created DESC', request.owner),
-    account: request.account, workspace: request.workspace, claimable: guestCount(request.guest),
+    projects: request.workspace
+      ? db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace=? ORDER BY created DESC', request.workspace.id)
+      : db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.guest),
+    account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
     model: config.modelId, race: config.race, example: {...example, url: `${config.artifactOrigin}/examples/${exampleId}/`}
   }))
@@ -117,7 +128,23 @@ export async function createPlatform(config, override, plugins = []) {
       return {id: p.id, runId: runs.enqueue(p, kind, prompt)}
     })
   })
-  app.get('/api/projects/:id', async request => projectData(project(request)))
+  app.post('/api/projects/:id/rename', async request => {
+    const p = project(request)
+    db.run('UPDATE projects SET title=? WHERE id=?',input(request.body?.title,80),p.id)
+    return {ok:true}
+  })
+  app.post('/api/projects/:id/archive', async request => {
+    const p = project(request)
+    busy(p)
+    db.run('UPDATE projects SET archived=1 WHERE id=?',p.id)
+    return {ok:true}
+  })
+  app.post('/api/projects/:id/restore-project', async request => {
+    const p = project(request)
+    db.run('UPDATE projects SET archived=0 WHERE id=?',p.id)
+    return {ok:true}
+  })
+  app.get('/api/projects/:id', async request => projectData(project(request),request))
   app.post('/api/projects/:id/runs', async request => {
     const p = project(request)
     busy(p)
@@ -177,7 +204,16 @@ export async function createPlatform(config, override, plugins = []) {
     reply.hijack()
     reply.raw.writeHead(200, {...reply.getHeaders(), 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no'})
     const close = () => { clearInterval(ping); runs.bus.off(run.id, flush) }
+    const allowed = () => {
+      const row = db.get('SELECT * FROM projects WHERE id=?', run.project)
+      const validSession = !request.account || db.get('SELECT id FROM sessions WHERE id=? AND expires>?', request.session, Date.now())
+      if (validSession && row && projectRole(db,row,actor(request))) return true
+      close()
+      reply.raw.end()
+      return false
+    }
     const flush = () => {
+      if (!allowed()) return
       for (const ev of db.all('SELECT * FROM events WHERE run=? AND id>? ORDER BY id', run.id, cursor)) {
         cursor = ev.id
         reply.raw.write(`id: ${ev.id}\ndata: ${JSON.stringify(ev)}\n\n`)
@@ -188,7 +224,9 @@ export async function createPlatform(config, override, plugins = []) {
         reply.raw.end()
       }
     }
-    const ping = setInterval(() => reply.raw.write(': keepalive\n\n'), 15000)
+    const ping = setInterval(() => {
+      if (allowed()) reply.raw.write(': keepalive\n\n')
+    }, 5000)
     runs.bus.on(run.id, flush)
     reply.raw.on('close', close)
     flush()
@@ -204,5 +242,5 @@ export async function createPlatform(config, override, plugins = []) {
     app.get('/settings', (_request, reply) => reply.sendFile('index.html'))
   }
   app.addHook('onClose', async () => { await runs.close(); db.close() })
-  return {app, artifact: createArtifacts(db, runs, config), db}
+  return {app, artifact: createArtifacts(db, runs, config, preview), db}
 }

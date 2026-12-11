@@ -16,7 +16,7 @@ export default defineConfig({
     screenshot: 'only-on-failure'
   },
   webServer: {
-    command: process.env.ATOMS_SHARED_ENTRY ? 'node scripts/test-entry.mjs' : 'npm start',
+    command: 'npm run build && ' + (process.env.ATOMS_SHARED_ENTRY ? 'node scripts/test-entry.mjs' : 'npm start'),
     url: 'http://localhost:3180/api/health',
     timeout: 35000,
     env: {ATOMS_FIXTURE:'1', ATOMS_DATA:mkdtempSync(join(tmpdir(),'atoms-e2e-')), ATOMS_ORIGIN:'http://localhost:3180',

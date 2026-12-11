@@ -1,13 +1,14 @@
+export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number}
 export type Run = {id: string; kind: 'build' | 'plan'; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
 export type Activity = {id: number; kind: string; text: string}
 export type Version = {id: string; parent: string | null; label: string; previewUrl: string; race: string | null; routes: {label: string; path: string}[]}
-export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number}
+export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number}
 export type Project = ProjectSummary & {
-  versions: Version[]; runs: Run[]; publicUrl: string | null;
+  role: Workspace['role']; versions: Version[]; runs: Run[]; publicUrl: string | null;
   messages: {id: number; role: string; text: string}[];
   plans: {id: string; text: string; approved: string | null}[];
 }
-export type Home = {account: {id:string; email:string; display:string; theme:string; mode:'build'|'plan'} | null; workspace: {id:string; name:string} | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; example: {id: string; label: string; url: string}}
+export type Home = {account: {id:string; email:string; display:string; theme:string; mode:'build'|'plan'} | null; workspace: Workspace | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; example: {id: string; label: string; url: string}}
 export type Selection = {path: string; selector: string; tag: string; text: string}
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'

@@ -73,3 +73,44 @@ test('手机首页可打开、预览并克隆示例', async ({page}) => {
   await page.getByRole('button',{name:'产物',exact:true}).click()
   await expect(page.frameLocator('iframe[title="应用预览"]').getByRole('heading',{name:'城市读书会'})).toBeVisible()
 })
+
+test('工作区邀请、只读访问和成员移除', async ({page,browser}) => {
+  const owner = {email:'team-owner@example.test',display:'负责人',password:'strong-password'}
+  const reader = {email:'team-reader@example.test',display:'查看者',password:'strong-password'}
+  const register = async (tab, user) => {
+    await tab.goto('/settings')
+    await tab.getByRole('button',{name:'创建账号'}).click()
+    await tab.getByLabel('显示名').fill(user.display)
+    await tab.getByLabel('邮箱').fill(user.email)
+    await tab.getByLabel('密码',{exact:true}).fill(user.password)
+    await tab.getByRole('button',{name:'注册',exact:true}).click()
+    await tab.getByRole('link',{name:'继续'}).click()
+  }
+  await register(page,owner)
+  await page.goto('/settings#workspace')
+  await page.reload()
+  await page.getByLabel('新工作区名称').fill('浏览器协作')
+  await page.getByRole('button',{name:'创建工作区'}).click()
+  await expect(page.getByText('浏览器协作 · 所有者')).toBeVisible()
+  await page.getByLabel('邀请角色').selectOption('viewer')
+  await page.getByRole('button',{name:'生成邀请链接'}).click()
+  const url = await page.getByLabel(/邀请链接/).inputValue()
+  const project = await page.request.post('/api/projects',{data:{template:'reading-club'},headers:{origin:new URL(url).origin}})
+  expect(project.ok()).toBe(true)
+  const {id} = await project.json()
+  const context = await browser.newContext()
+  try {
+    const viewer = await context.newPage()
+    await register(viewer,reader)
+    await viewer.goto(url)
+    await viewer.reload()
+    await viewer.getByRole('button',{name:'接受邀请'}).click()
+    await viewer.goto('/projects/' + id)
+    await expect(viewer.frameLocator('iframe[title="应用预览"]').getByRole('heading',{name:'城市读书会'})).toBeVisible()
+    await expect(viewer.getByRole('button',{name:'发布',exact:true})).toHaveCount(0)
+    await page.reload()
+    await page.getByRole('button',{name:'移除 查看者'}).click()
+    await viewer.reload()
+    await expect(viewer.getByRole('heading',{name:'项目不存在'})).toBeVisible()
+  } finally {await context.close()}
+})

@@ -53,3 +53,53 @@ test('原匿名项目认领后可跨浏览器读写，恢复码撤销旧会话',
   await original('/session/reset',{...details,password:'new-correct-passphrase',recovery})
   await other('/projects/' + id,undefined,404)
 })
+
+test('工作区邀请只能使用一次，移除成员撤销已有预览权限', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'forma-team-'))
+  const origin = 'http://localhost:3000'
+  const {app,artifact} = await createPlatform({root, platformOrigin:origin,artifactOrigin:'http://127.0.0.1:3001',fixture:true}, {}, [registerPublishing])
+  t.after(async () => {await artifact.close();await app.close();await rm(root,{recursive:true,force:true})})
+  function client() {
+    const jar = new Map()
+    return async (path, payload, status=200) => {
+      const response = await app.inject({url:'/api' + path,method:payload ? 'POST' : 'GET',payload,
+        headers:{origin,cookie:[...jar.values()].join('; ')}})
+      for (const cookie of [].concat(response.headers['set-cookie'] ?? [])) {
+        const pair = cookie.split(';')[0]
+        jar.set(pair.split('=')[0],pair)
+      }
+      assert.equal(response.statusCode,status,response.body)
+      return response.json()
+    }
+  }
+  const owner = client()
+  const reader = client()
+  const editor = client()
+  await owner('/session/register',{email:'owner@example.test',display:'负责人',password:'some-password'})
+  const {account} = await reader('/session/register',{email:'view@example.test',display:'查看者',password:'some-password'})
+  await editor('/session/register',{email:'edit@example.test',display:'编辑者',password:'some-password'})
+  const team = await owner('/workspaces',{name:'团队'})
+  const {example} = await owner('/home')
+  const {id} = await owner('/projects',{template:example.id})
+  const route = '/projects/' + id
+  const viewerInvite = (await owner('/workspaces/' + team.id + '/invite',{role:'viewer'})).url.split('=')[1]
+  await reader('/workspaces/join',{token:viewerInvite})
+  await editor('/workspaces/join',{token:viewerInvite},404)
+  const editorInvite = (await owner('/workspaces/' + team.id + '/invite',{role:'editor'})).url.split('=')[1]
+  await editor('/workspaces/join',{token:editorInvite})
+  const info = await reader(route)
+  const preview = new URL(info.versions[0].previewUrl)
+  assert.equal((await artifact.inject(preview.pathname)).statusCode,200)
+  assert.equal((await artifact.inject('/preview/' + info.draft + '/')).statusCode,404)
+  await reader(route + '/rename',{title:'越权'},403)
+  await editor(route + '/records',undefined,403)
+  await editor(route + '/publish',{},403)
+  await editor(route + '/rename',{title:'新名称'})
+  await editor(route + '/archive',{})
+  assert.equal((await owner(route)).archived,1)
+  await editor(route + '/restore-project',{})
+  assert.equal((await reader(route)).title,'新名称')
+  await owner('/workspaces/' + team.id + '/remove',{account:account.id})
+  await reader(route,undefined,404)
+  assert.equal((await artifact.inject(preview.pathname)).statusCode,404)
+})

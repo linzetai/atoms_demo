@@ -84,7 +84,7 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   const send = (path,key,name) => artifact.inject({method:'POST',url:path + '_data/registrations',payload:{key,fields:{name}}})
   assert.equal((await send(publicPath,'unique-public','线上用户')).statusCode,200)
   assert.equal((await send(publicPath,'unique-public','重复提交')).statusCode,200)
-  assert.equal((await send('/preview/' + v1 + '/','unique-preview','预览用户')).statusCode,200)
+  assert.equal((await send(new URL(ready.versions.find(item => item.id === v1).previewUrl).pathname,'unique-preview','预览用户')).statusCode,200)
   const records = await call(route + '/records')
   assert.deepEqual(records.map(row => row.environment),['preview','live'])
   assert.equal((await artifact.inject(publicPath + '_data/registrations')).statusCode,404)

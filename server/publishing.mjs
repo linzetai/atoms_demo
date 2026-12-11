@@ -3,14 +3,14 @@ import {failure} from './http.mjs'
 
 export function registerPublishing(app, {db, project, config}) {
   app.post('/api/projects/:id/publish', async request => {
-    const p = project(request)
+    const p = project(request, 'owner')
     if (!p.draft) throw failure(409, '先生成可用版本')
     const slug = p.slug ?? uuid().slice(0, 18)
     db.run('UPDATE projects SET published=draft,slug=? WHERE id=?', slug, p.id)
     return {url: `${config.artifactOrigin}/apps/${slug}/`}
   })
   app.get('/api/projects/:id/records', async request => {
-    const p = project(request)
+    const p = project(request, 'owner')
     return db.all('SELECT id,environment,collection,value,created FROM records WHERE project=? ORDER BY id DESC LIMIT 200', p.id)
       .map(row => ({...row, value: JSON.parse(row.value)}))
   })
