@@ -61,6 +61,7 @@ test('从计划到点选修改、发布和访客报名', async ({page,browser}, 
   } finally {
     await visitor.close()
   }
+  await page.getByLabel('更多工作区工具').click()
   await page.getByRole('button',{name:'数据',exact:true}).click()
   await expect(page.getByRole('row',{name:/线上.*线上读者/})).toBeVisible()
   await expect(page.getByRole('row',{name:/预览.*预览读者/})).toBeVisible()

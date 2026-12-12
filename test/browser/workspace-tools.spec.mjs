@@ -1,0 +1,30 @@
+import {test,expect} from '@playwright/test'
+
+test('工作区概览反映上线状态，素材创建上传、搜索、树视图及隔离',async({page,request,playwright},info)=>{
+  const origin=info.project.use.baseURL
+  const {id}=await (await request.post('/api/projects',{headers:{origin},data:{template:'reading-club'}})).json()
+  await page.context().addCookies((await request.storageState()).cookies)
+  await page.goto('/projects/'+id)
+  const toolbar=page.getByRole('toolbar',{name:'工作区工具'})
+  await toolbar.getByRole('button',{name:'概览'}).click()
+  await expect(page.getByRole('heading',{name:'发布你的 app'})).toBeVisible()
+  await expect(page.getByText('尚未发布',{exact:true})).toBeVisible()
+  await toolbar.getByRole('button',{name:'素材'}).click()
+  await page.getByRole('button',{name:'创建',exact:true}).click()
+  await page.getByLabel('文档名称').fill('活动安排')
+  await page.getByLabel('文档内容').fill('读书会四页演示说明')
+  await page.getByRole('button',{name:'保存素材'}).click()
+  await expect(page.getByRole('link',{name:/活动安排.md/})).toBeVisible()
+  await page.locator('input[type=file][accept*=".webp"]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('reading room')})
+  await page.getByLabel('搜索素材').fill('notes')
+  await page.getByRole('tab',{name:'树',exact:true}).click()
+  const link=page.getByRole('link',{name:/notes.txt/})
+  await expect(link).toBeVisible()
+  const url=await link.getAttribute('href')
+  expect(await (await request.get(url)).text()).toBe('reading room')
+  const outsider=await playwright.request.newContext({baseURL:origin})
+  try {expect((await outsider.get(url)).status()).toBe(404)}finally{await outsider.dispose()}
+  await page.reload()
+  await toolbar.getByRole('button',{name:'素材'}).click()
+  await expect(page.getByRole('link',{name:/活动安排.md/})).toBeVisible()
+})

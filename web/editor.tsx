@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Terminal, ScanEye, Sparkles, Zap} from 'lucide-react'
 import {Drawer,useCompact,useCompactToolbar} from './mobile'
 import {ComposerTools,ReferenceChips,themes,useComposerReferences} from './composer-tools'
+import {ProjectOverview,ProjectAssets} from './project-workspace'
 import {activityPanel,BuildTerminal,fileActivity} from './follow-agent'
 import {RunProgress} from './run-progress'
 import {DeliveryMessage} from './agent-message'
@@ -208,8 +209,15 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
     if(detail && saved){setChoice(saved.id);setFile(detail.path);setPinned(undefined)}
     else setPinned({event:activity,runId})
   }
-  const artifactTabs = <div className="tabs artifact-tabs" role="toolbar" aria-label="工作区工具">{[[Eye,'预览'],[Code2,'代码'],[Terminal,'终端'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
-    <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>
+  function panelButton(Icon:typeof Eye,name:string) {
+    return <button key={name} aria-label={name} title={name} aria-pressed={panel===name} className={panel===name?'selected':''} onClick={()=>choosePanel(name)}><Icon size={15}/><span>{name}</span></button>
+  }
+  const artifactTabs=<div className="tabs artifact-tabs" role="toolbar" aria-label="工作区工具">
+    {panelButton(Eye,'预览')}{project.draft && panelButton(Layers,'概览')}{panelButton(Code2,'代码')}{panelButton(FolderOpen,'素材')}
+    <Popup label="更多工作区工具" trigger={<><MoreHorizontal size={16}/><span>更多</span></>}>
+      {panelButton(Terminal,'终端')}{panelButton(History,'历史')}{project.role==='owner' && panelButton(Database,'数据')}
+    </Popup>{['终端','历史','数据'].includes(panel) && <span className="current-tool">{panel}</span>}
+  </div>
   const sendable = (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
   const conversationItems = [
@@ -354,6 +362,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           <><div className="file-list"><strong>文件</strong><label className="search-field"><Search size={14}/><input aria-label="搜索文件" placeholder="搜索文件" value={fileQuery} onChange={e => setFileQuery(e.target.value)}/></label>{files.filter(name => name.toLowerCase().includes(fileQuery.toLowerCase())).map(name => <button key={name} className={file === name ? 'active' : ''} onClick={() => setFile(name)}>{name}</button>)}</div>
             <div className="source-code"><div className="preview-toolbar"><strong>{file}</strong><span className="heading-spacer"/><button className="quiet" aria-pressed={diff} onClick={() => setDiff(!diff)}><GitCompareArrows size={15}/>{diff ? '查看源码' : '查看差异'}</button></div>
               <pre>{diff ? code?.diff || '无文件差异' : code?.text || '正在读取…'}</pre></div></> : <div className="empty">构建成功后查看源码。</div>}</div>}
+        {panel==='概览' && <ProjectOverview project={project} onEdit={canEdit?()=>setRenaming(true):undefined} onPublish={canPublish?()=>setPublishOpen(true):undefined}/>}
+        {panel==='素材' && <ProjectAssets route={route} project={project} version={version} canEdit={canEdit}/>}
         {panel === '历史' && <div className="list-panel"><h2>版本历史</h2>{project.versions.map((item,index) => <article key={item.id} className="version-item">
           <div><strong>V{project.versions.length-index} · {item.label}</strong><small>{item.id === project.draft ? '当前草稿' : item.id === project.published ? '线上版本' : item.race ? '赛马候选' : item.id.slice(0,8)}</small></div>
           <div className="version-actions"><button className="quiet" onClick={() => {setChoice(item.id);setPanel('预览')}}>预览</button>

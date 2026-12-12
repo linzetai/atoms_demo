@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {failure, input} from './http.mjs'
 import {registerGitHub} from './github.mjs'
 import {slideTheme} from './slides/deck.mjs'
+import {registerAssets} from './project-assets.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
@@ -67,6 +68,7 @@ export async function createPlatform(config, override, plugins = []) {
     if (row.archived && required !== 'viewer' && !request.url.endsWith('/restore-project')) throw failure(409, '请先恢复归档项目')
     return {...row, role}
   }
+  registerAssets(app,db,project)
   const getVersion = (p, key) => {
     const v = runs.version(key)
     if (!v || v.project !== p.id) throw failure(404, '版本不存在')
@@ -154,6 +156,10 @@ export async function createPlatform(config, override, plugins = []) {
             files++
           }
         }
+      }
+      for (const asset of db.all('SELECT name,bytes,created FROM project_assets WHERE project=?',project.id)) {
+        size+=asset.bytes;files++;updated=Math.max(updated,asset.created)
+        if(request.query.project) entries.push({path:asset.name,kind:'项目素材',version:project.id,bytes:asset.bytes})
       }
       bytes+=size
       snapshots+=versions.length
