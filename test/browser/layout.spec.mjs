@@ -1,5 +1,50 @@
 import {test,expect} from '@playwright/test'
 
+test('正文上下滚动时，展开、收起和设置侧栏均固定在视口内',async ({page}) => {
+  async function checkScroll(anchors,heading) {
+    const positions = () => anchors.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+    const scroll = () => page.evaluate(() => window.scrollY)
+    await page.evaluate(() => document.fonts.ready)
+    const initial = await positions()
+    const headingTop = (await heading.boundingBox()).y
+    await page.mouse.move(850,250)
+    await page.mouse.wheel(0,250)
+    await expect.poll(scroll).toBeGreaterThan(50)
+    expect(await positions()).toEqual(initial)
+    expect((await heading.boundingBox()).y).toBeLessThan(headingTop-50)
+    await page.mouse.wheel(0,-500)
+    await expect.poll(scroll).toBe(0)
+    expect(await positions()).toEqual(initial)
+  }
+  await page.setViewportSize({width:1024,height:440})
+  await page.goto('/')
+  await expect(page.locator('.discover-card').first()).toBeVisible()
+  const homeAnchors = page.locator('.brand-row,.sidebar nav,.sidebar-foot')
+  await expect(homeAnchors).toHaveCount(3)
+  await checkScroll(homeAnchors,page.locator('.hero h1'))
+  await page.getByRole('button',{name:'收起侧栏'}).click()
+  await checkScroll(homeAnchors,page.locator('.hero h1'))
+  await page.setViewportSize({width:1024,height:320})
+  await page.goto('/settings')
+  await expect(page.locator('.settings-tabs')).toBeVisible()
+  await checkScroll(page.locator('.settings-back,.settings-rail h1,.settings-tabs'),page.locator('.settings-panel h2').first())
+})
+
+test('手机打开菜单时背景停止滚动，关掉后恢复',async ({page}) => {
+  await page.setViewportSize({width:390,height:700})
+  await page.goto('/')
+  await page.getByRole('button',{name:'菜单',exact:true}).click()
+  const root = page.locator('html')
+  await expect(root).toHaveCSS('overflow-y','hidden')
+  await page.mouse.move(375,550)
+  await page.mouse.wheel(0,400)
+  await page.getByRole('button',{name:'关闭菜单'}).click()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await page.mouse.move(375,550)
+  await page.mouse.wheel(0,400)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50)
+})
+
 for (const width of [1440,390]) {
   test(`${width}px 的首页、项目、预览、账户与套餐可访问`,async ({page},testInfo) => {
     await page.setViewportSize({width,height:width === 390 ? 844 : 900})
