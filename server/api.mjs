@@ -114,6 +114,13 @@ export async function createPlatform(config, override, plugins = []) {
     return {ok:true}
   })
   const listFolders = registerFolders(app,db,project)
+  app.post('/api/examples/:example/save',async request => {
+    if (request.params.example !== exampleId) throw failure(404,'示例不存在')
+    if (typeof request.body?.saved !== 'boolean') throw failure(400,'请选择保存状态')
+    if (request.body.saved) db.run('INSERT OR IGNORE INTO saved_examples VALUES(?,?)',request.owner,exampleId)
+    else db.run('DELETE FROM saved_examples WHERE actor=? AND example=?',request.owner,exampleId)
+    return {saved:request.body.saved}
+  })
   const projectList = `SELECT id,title,draft,published,created,archived,folder,
     EXISTS(SELECT 1 FROM favorites WHERE actor=? AND project=projects.id) AS favorite FROM projects`
   app.get('/api/home', async request => ({
@@ -124,7 +131,7 @@ export async function createPlatform(config, override, plugins = []) {
     account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
     credits:credits.summary(request),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
-    model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example: {...example, url: `${config.artifactOrigin}/examples/${exampleId}/`}
+    model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example: {...example, saved:!!db.get('SELECT 1 FROM saved_examples WHERE actor=? AND example=?',request.owner,exampleId), url: `${config.artifactOrigin}/examples/${exampleId}/`}
   }))
   app.post('/api/projects', async request => {
     if (request.body?.template === exampleId) {

@@ -138,6 +138,8 @@ export function registerAccounts(app, db, config) {
       const result = db.run('UPDATE projects SET owner=?,workspace=? WHERE owner=? AND workspace IS NULL',account.id,workspace,request.guest)
       db.run('INSERT OR IGNORE INTO favorites SELECT ?,project FROM favorites WHERE actor=?',account.id,request.guest)
       db.run('DELETE FROM favorites WHERE actor=?',request.guest)
+      db.run('INSERT OR IGNORE INTO saved_examples SELECT ?,example FROM saved_examples WHERE actor=?',account.id,request.guest)
+      db.run('DELETE FROM saved_examples WHERE actor=?',request.guest)
       return {claimed:result.changes}
     })
   })

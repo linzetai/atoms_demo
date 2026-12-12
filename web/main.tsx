@@ -1,7 +1,7 @@
 import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, Compass, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Plus, Star, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, type Home} from './api'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
@@ -35,6 +35,10 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const folderId = new URLSearchParams(location.search).get('folder')
   const folder = home?.folders.find(item => item.id === folderId)
   const [query,setQuery] = useState('')
+  const [saved,setSaved] = useState<boolean>()
+  const isSaved = saved ?? home?.example.saved
+  const resourceFilter = new URLSearchParams(location.search).get('filter') ?? '全部'
+  const isLibraryPage = ['资源','模板','发现'].includes(page)
   const [notice,setNotice] = useState('')
   const [mode, setMode] = useState<string>(home?.account?.mode ?? 'build')
   const [prompt, setPrompt] = useState(new URLSearchParams(location.search).get('prompt')?.slice(0,8000) ?? '')
@@ -109,7 +113,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       <div className="brand-row"><Logo/><button className="icon-button sidebar-toggle" aria-label={collapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       <WorkspacePicker home={home}/>
       <nav aria-label="侧边导航">
-        {[[House,'首页','/'],[Library,'资源','/resources'],[FolderOpen,'项目','/my-projects'],[Compass,'发现','/discover']].map(([Icon,name,path]) =>
+        {[[House,'首页','/'],[Library,'资源','/resources'],[FolderOpen,'项目','/my-projects']].map(([Icon,name,path]) =>
           <a aria-current={page === name ? 'page' : undefined} href={String(path)} key={String(name)} title={String(name)}>{typeof Icon !== 'string' && <Icon size={17}/>}<span>{String(name)}</span></a>)}
       </nav>
       <div className="folder-nav"><small>文件夹</small>{home?.folders.map(f => <a href={'/my-projects?folder='+f.id} key={f.id} aria-current={folderId === f.id ? 'page' : undefined}><FolderOpen size={15}/>{f.name}</a>)}
@@ -155,17 +159,23 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
           <a className="quiet" href={tab === '项目' ? '/my-projects' : tab === '模板' ? '/templates' : '/discover'}>查看全部<ChevronRight size={14}/></a></div>
           : <h2>{folder?.name ?? page}</h2>}
-        {page === '资源' ? <div className="project-grid">{projects.filter(p => p.draft).map(p =>
-          <a key={p.id} className="project-link" href={'/projects/'+p.id+'#code'}><FolderOpen size={18}/><span>{p.title}<small>项目文件</small></span></a>)}
-          {!projects.some(p => p.draft) && <div className="empty">构建项目后可以在这里浏览文件。</div>}</div>
-        : page === '项目' || (page === '首页' && tab === '项目') ? list : example && home ? <>
+        {isLibraryPage && <div className="resource-nav"><div className="pill-tabs">
+          <a href="/discover" aria-current={page !== '模板' ? 'page' : undefined}>发现</a><a href="/templates" aria-current={page === '模板' ? 'page' : undefined}>模板</a></div>
+          <nav aria-label="资源分类">{['全部','网站','已保存'].map(name => <a className="quiet" key={name} aria-current={resourceFilter === name ? 'page' : undefined} href={location.pathname+'?filter='+encodeURIComponent(name)}>{name}</a>)}</nav></div>}
+        {page === '项目' || (page === '首页' && tab === '项目') ? list : example && home ? <>
           <div className="example-toolbar"><a className="quiet" href="/discover"><ArrowLeft size={16}/>返回发现</a><span className="heading-spacer"/>
             <a className="quiet" href={home.example.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/>在浏览器中打开</a>
             <button className="quiet" onClick={() => void navigator.clipboard.writeText(location.href).then(() => setNotice('链接已复制')).catch(() => setNotice(location.href))}><Copy size={15}/>复制链接</button>
+            <button className="quiet" aria-pressed={!!isSaved} disabled={pending} onClick={async () => {
+              setPending(true)
+              try {const result = await api<{saved:boolean}>('/examples/'+home.example.id+'/save',{saved:!isSaved});setSaved(result.saved)}
+              catch (e) {setError((e as Error).message)}
+              finally {setPending(false)}
+            }}><Bookmark size={15}/>{isSaved ? '已保存' : '保存'}</button>
             <button className="primary" disabled={pending || !canEdit} onClick={() => void create({template: home.example.id})}>克隆为项目</button></div>
           {notice && <p role="status">{notice}</p>}
           <iframe className="example-frame" title="发现应用预览" sandbox="allow-scripts allow-forms" src={home.example.url}/>
-        </> : <div className="discover">
+        </> : isLibraryPage && resourceFilter === '已保存' && !isSaved ? <p className="empty">还没有保存的资源。</p> : <div className="discover">
           <a className="discover-card" href="/discover/reading-club">
             <img className="app-cover" src="/reading-club.jpg" alt=""/>
             <div className="discover-title"><span><strong>城市读书会</strong><small>活动展示与报名</small></span><ArrowUpRight size={18}/></div>

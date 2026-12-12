@@ -166,3 +166,7 @@ body {font-size:14px;line-height:1.5}
 .project-actions select {max-width:100%;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
 .rail .folder-nav {display:none}
 @media(max-width:750px){.folder-nav {grid-column:1/-1;display:flex;align-items:center;overflow:auto;padding:0}.folder-nav :is(button,a){white-space:nowrap}}
+.resource-nav {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+.resource-nav .pill-tabs a {padding:5px 12px;border-radius:8px}
+.resource-nav a[aria-current] {background:var(--paper);box-shadow:0 1px 3px rgb(0 0 0 / 10%)}
+.resource-nav nav {display:flex;gap:4px}
