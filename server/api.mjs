@@ -93,17 +93,18 @@ export async function createPlatform(config, override, plugins = []) {
   const projectData = async (p,request) => {
     const {owner: _owner, ...visible} = p
     const versions = db.all('SELECT * FROM versions WHERE project=? ORDER BY created DESC,rowid DESC', p.id)
-    const summaries = await Promise.all(versions.map(async v => {
-      const info = await manifest(runs,v)
-      return {...v, previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
-        ticket:preview.issue(request,v),routes:info.routes}
-    }))
-    return {...visible, credits:credits.summary(request,p), canRace:config.race && credits.summary(request,p).plan === 'pro', versions: summaries,
+    const snapshot = {...visible, credits:credits.summary(request,p), canRace:config.race && credits.summary(request,p).plan === 'pro',
       messages: db.all('SELECT id,role,text,created FROM messages WHERE project=? ORDER BY id', p.id),
       runs: db.all('SELECT * FROM runs WHERE project=? ORDER BY created DESC,rowid DESC', p.id),
       plans: db.all(`SELECT r.id,COALESCE(p.text,r.result) AS text,p.approved FROM runs r LEFT JOIN plans p ON p.id=r.id
         WHERE r.project=? AND r.kind='plan' AND r.state='succeeded' ORDER BY r.created DESC,r.rowid DESC`, p.id),
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
+    const summaries = await Promise.all(versions.map(async v => {
+      const info = await manifest(runs,v)
+      return {...v, previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+        ticket:preview.issue(request,v),routes:info.routes}
+    }))
+    return {...snapshot, versions:summaries}
   }
 
   app.get('/api/health', async () => ({ok: true}))
