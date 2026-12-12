@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Sparkles, Zap} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Terminal, ScanEye, Sparkles, Zap} from 'lucide-react'
 import {Drawer,useCompact,useCompactToolbar} from './mobile'
 import {ComposerTools,ReferenceChips,themes,useComposerReferences} from './composer-tools'
+import {activityPanel,BuildTerminal,fileActivity} from './follow-agent'
 import {RunProgress} from './run-progress'
 import {DeliveryMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
@@ -25,6 +26,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const [requestedPanel, setPanel] = useState(location.hash === '#code' ? '代码' : '预览')
   const [chatHidden,setChatHidden] = useState(false)
   const [following,setFollowing] = useState(true)
+  const [pinned,setPinned] = useState<{event?:Activity;runId:string}>()
+  const [traceRun,setTraceRun] = useState<string>()
   const [fileQuery,setFileQuery] = useState('')
   const [sharing,setSharing] = useState(false)
   const [renaming,setRenaming] = useState(false)
@@ -101,10 +104,13 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   }, [route, watched, reload])
   const running = !!project?.runs.some(inProgress)
   const events = activities[recent?.id ?? ''] ?? []
-  const liveSource = events.filter(event => event.kind === 'source').at(-1)
-  const liveCode = following && running && liveSource && recent && inProgress(recent)
-  const panel = liveCode ? '代码' : requestedPanel
+  const lastTool=events.filter(e=>!!activityPanel(e)).at(-1)
+  const auto=following && running && recent && inProgress(recent)
+  const panel=auto && lastTool ? activityPanel(lastTool) : requestedPanel
+  const selectedEvent=auto ? lastTool : pinned?.event
+  const liveFile=selectedEvent && panel==='代码' ? fileActivity(selectedEvent) : null
   const choosePanel = (name:string) => {
+    setPinned(undefined);setTraceRun(undefined)
     if (running) setFollowing(false)
     setPanel(name)
     setMobileSide('产物')
@@ -194,7 +200,15 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
     if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
     void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {refs.clearSent();setPrompt(current => current === prompt ? '' : current); setSelection(current => current === selection ? undefined : current); setChoice(undefined)})
   }
-  const artifactTabs = <div className="tabs artifact-tabs">{[[Eye,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
+  const inspectStep=(runId:string,activity:Activity)=>{
+    const target=activityPanel(activity)
+    if(!target)return
+    setFollowing(false);setTraceRun(runId);setPanel(target);setMobileSide('产物')
+    const detail=fileActivity(activity), saved=project.versions.find(v=>v.id===runId)
+    if(detail && saved){setChoice(saved.id);setFile(detail.path);setPinned(undefined)}
+    else setPinned({event:activity,runId})
+  }
+  const artifactTabs = <div className="tabs artifact-tabs" role="toolbar" aria-label="工作区工具">{[[Eye,'预览'],[Code2,'代码'],[Terminal,'终端'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
     <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>
   const sendable = (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
@@ -246,7 +260,11 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
       </div>
       <div className="editor-tools">{artifactTabs}
         {choice && <button className="quiet" onClick={() => setChoice(undefined)}>返回当前版</button>}
-        {running && <button className="quiet follow" aria-pressed={following} onClick={() => {setFollowing(!following);setPanel('预览')}}>{following ? '正在跟随智能体' : '跟随智能体'}</button>}
+        {running && <button className="quiet follow" aria-pressed={following} aria-label={following?'正在跟随智能体':'跟随智能体'} title={following?'点击退出跟随':'跟随智能体'} onClick={() => {
+          if(following){setPanel(panel);setPinned({event:lastTool,runId:recent!.id});setTraceRun(recent!.id)}
+          else{setPinned(undefined);setTraceRun(undefined);setPanel('预览')}
+          setFollowing(!following)
+        }}><ScanEye size={15}/><span>{following ? '正在跟随智能体' : '跟随智能体'}</span></button>}
         {compactToolbar && !chatHidden && previewTools ? <Popup label="预览工具" trigger={<MoreHorizontal size={16}/>}>{previewTools}</Popup> : previewTools}
 
       </div>
@@ -269,7 +287,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
               return <div key={'message-'+message.id} className={'message '+message.role}>{message.role === 'user' ? <p>{message.text}</p> : <><small className="agent-byline"><Sparkles size={13}/>Forma</small><DeliveryMessage text={message.text}/></>}</div>
             }
             const run = item.value
-            return <RunProgress key={run.id} run={run} events={activities[run.id] ?? []} deliveries={deliveries} connection={connections[run.id]} onInspect={() => setInspected(prev=>prev.includes(run.id) ? prev : [...prev,run.id])} actions={<>
+            return <RunProgress key={run.id} run={run} events={activities[run.id] ?? []} deliveries={deliveries} onStep={event=>inspectStep(run.id,event)} connection={connections[run.id]} onInspect={() => setInspected(prev=>prev.includes(run.id) ? prev : [...prev,run.id])} actions={<>
             {inProgress(run) && activeRuns.length > 1 ? <button className="quiet" disabled={!canEdit} onClick={() => void mutate('/runs/' + run.id + '/cancel', {})}><Square size={13}/>取消</button>
               : ['failed','cancelled'].includes(run.state) && <button className="quiet" disabled={!canEdit || running || pending} onClick={() => void mutate('/runs/' + run.id + '/retry', {})}><RefreshCw size={14}/>重试</button>}
             {run.race && run.result && <div className="candidate-actions">
@@ -330,8 +348,9 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
               else {setDeckFull(true);void deckPanel.current?.requestFullscreen?.().catch(()=>{})}
             }}><Maximize size={16}/></button></div>}
           {frameError && <p className="error">预览错误 · {frameError}</p>}
-        </> : <div className={'preview-empty' + (running ? ' building' : '')}><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '智能体正在工作' : '预览区'}</h2><p>第一个可运行版本会出现在这里。</p></div>)}
-        {panel === '代码' && <div className="code-panel">{liveCode ? <><div className="file-list"><strong>正在写入</strong><span>{liveSource.text.split('\n',1)[0]}</span></div><div className="source-code"><pre>{liveSource.text.slice(liveSource.text.indexOf('\n')+1)}</pre></div></> : version ?
+        </> : <div className={'preview-empty' + (running ? ' building' : '')}><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '正在准备预览' : '预览区'}</h2><p>{running?'预览准备好后会在这里显示。':'第一个可运行版本会出现在这里。'}</p></div>)}
+        {panel==='终端' && <BuildTerminal events={activities[traceRun ?? recent?.id ?? ''] ?? []} active={running}/>}
+        {panel === '代码' && <div className="code-panel">{liveFile ? <><div className="file-list"><strong>{liveFile.hint}</strong><span>{liveFile.path}</span></div><div className="source-code"><pre>{liveFile.code||liveFile.hint}</pre></div></> : version ?
           <><div className="file-list"><strong>文件</strong><label className="search-field"><Search size={14}/><input aria-label="搜索文件" placeholder="搜索文件" value={fileQuery} onChange={e => setFileQuery(e.target.value)}/></label>{files.filter(name => name.toLowerCase().includes(fileQuery.toLowerCase())).map(name => <button key={name} className={file === name ? 'active' : ''} onClick={() => setFile(name)}>{name}</button>)}</div>
             <div className="source-code"><div className="preview-toolbar"><strong>{file}</strong><span className="heading-spacer"/><button className="quiet" aria-pressed={diff} onClick={() => setDiff(!diff)}><GitCompareArrows size={15}/>{diff ? '查看源码' : '查看差异'}</button></div>
               <pre>{diff ? code?.diff || '无文件差异' : code?.text || '正在读取…'}</pre></div></> : <div className="empty">构建成功后查看源码。</div>}</div>}
