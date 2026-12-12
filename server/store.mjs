@@ -83,7 +83,10 @@ export function openStore(root) {
     `ALTER TABLE runs ADD COLUMN after_run TEXT REFERENCES runs(id);`,
     `CREATE TABLE saved_examples(actor TEXT NOT NULL,example TEXT NOT NULL,PRIMARY KEY(actor,example));`,
     `ALTER TABLE runs ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE runs ADD COLUMN input_message INTEGER REFERENCES messages(id);`
+    ALTER TABLE runs ADD COLUMN input_message INTEGER REFERENCES messages(id);`,
+    `ALTER TABLE accounts ADD COLUMN avatar TEXT;
+    ALTER TABLE accounts ADD COLUMN public_profile INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE accounts ADD COLUMN show_balance INTEGER NOT NULL DEFAULT 1;`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

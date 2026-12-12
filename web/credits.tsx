@@ -8,7 +8,7 @@ const actions:Record<string,string> = {build:'构建',plan:'规划',revise:'修�
 type Usage = {id:string;run:string|null;workspace:string|null;actor:string;project:string;
   workspace_name:string|null;project_name:string;actor_name:string;kind:string;state:keyof typeof state;amount:number;created:number}
 
-export function CreditSettings({credits,account}: {credits:Credits;account:boolean}) {
+export function CreditSettings({credits,account,redeem=false}: {credits:Credits;account:boolean;redeem?:boolean}) {
   const [usage,setUsage] = useState<Usage[]>([])
   const [workspace,setWorkspace] = useState('')
   const [project,setProject] = useState('')
@@ -27,26 +27,26 @@ export function CreditSettings({credits,account}: {credits:Credits;account:boole
   ]
   return <>
     <section className="settings-panel">
-      <h2>套餐与积分</h2>
+      <h2>{redeem ? '兑换' : '套餐与积分'}</h2>
       <p><strong>{names[credits.plan]}</strong> · 可用 {credits.available} 分{credits.reserved > 0 && ` · 预留 ${credits.reserved} 分`}</p>
       {credits.expires && <p>Pro 剩余 {credits.pro} 分 · {new Date(credits.expires).toLocaleString('zh-CN')} 到期</p>}
-      <div className="plan-grid">
+      {!redeem && <><div className="plan-grid">
         <div><strong>Free</strong><p>注册获 {credits.allowances.free} 分</p><small>规划、生成、预览和发布</small></div>
         <div><strong>Pro</strong><p>兑换获 {credits.allowances.pro} 分 · 30 天</p><small>包含 Free 权益和赛马额度</small></div>
       </div>
-      <p>规划 {credits.costs.plan} 分 · 修订 {credits.costs.revise} 分 · 构建 {credits.costs.build} 分 · 赛马 {credits.costs.race} 分</p>
+      <p>规划 {credits.costs.plan} 分 · 修订 {credits.costs.revise} 分 · 构建 {credits.costs.build} 分 · 赛马 {credits.costs.race} 分</p></>}
       {account ? <form className="settings-actions" onSubmit={event => {
         event.preventDefault()
         const code = new FormData(event.currentTarget).get('code')
         setPending(true)
         setError('')
         void api('/credits/redeem',{code}).then(() => location.reload()).catch(e => {setError(e.message);setPending(false)})
-      }}><label>兑换码<input name="code" required maxLength={80} autoComplete="off"/></label>
+      }}><label>兑换码<input autoFocus={redeem} name="code" required maxLength={80} autoComplete="off"/></label>
         <button className="primary" disabled={pending}>兑换 Pro</button></form>
         : <a className="primary" href="/settings">登录或注册</a>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
-    {account && <section className="settings-panel">
+    {account && !redeem && <section className="settings-panel">
       <h2>积分流水</h2>
       <div className="settings-actions">{selectors.map(filter => <label key={filter.label}>{filter.label}
         <select value={filter.value} onChange={e => filter.set(e.target.value)}>

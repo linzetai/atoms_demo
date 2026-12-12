@@ -9,9 +9,11 @@ import {ComposerTools,ReferenceChips,useComposerReferences} from './composer-too
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
 import {AppView} from './app-view'
+import {AccountFooter,Profile} from './account-menu'
 import {Settings} from './settings'
 import './style.css'
 import './surfaces.css'
+import './account.css'
 
 function Logo() {
   return <a href="/" className="brand"><span><Boxes size={20}/></span>Forma</a>
@@ -22,6 +24,7 @@ const projectId = /^\/projects\/([0-9a-f-]+)$/.exec(location.pathname)?.[1]
 
 function App({home,project,error}:PageData) {
   useComposerViewport()
+  if (location.pathname.startsWith('/profile/')) return <Profile home={home}/>
   if (location.pathname === '/settings') return <Settings home={home}/>
   return projectId ? <Editor projectId={projectId} initialProject={project} initialError={error} home={home}/> : <Dashboard home={home} initialError={error ?? ''}/>
 
@@ -142,7 +145,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         else document.getElementById('idea')?.focus()
       }}><Plus size={16}/></button>
       </div>{projects.slice(0,5).map(p => <a href={'/projects/'+p.id} key={p.id}>{p.title}</a>)}</div>
-      <a className="sidebar-foot" aria-label="账户设置" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
+      <AccountFooter home={home} compact={compact}/>
   </>
   return <div className={'dashboard' + (collapsed && !compact ? ' rail' : '')}>
     {compact ? drawer && <Drawer onClose={()=>setDrawer(false)}>{sidebar}</Drawer> : <aside className="sidebar">{sidebar}</aside>}
@@ -151,7 +154,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         <Gamepad2 size={16}/><strong>一句话生成贪吃蛇</strong><a href="/game">去试玩 <ArrowUpRight size={13}/></a>
         <button className="icon-button" aria-label="关闭游戏推荐" onClick={()=>{sessionStorage.setItem('game-banner-dismissed','1');setShowGameLink(false)}}><X size={15}/></button>
       </div>}
-      <div className="dash-top">{compact && <button className="icon-button" aria-label="菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button>}<span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
+      <div className="dash-top">{compact && <button className="icon-button" aria-label="菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button>}<span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && home.account?.show_balance!==0 && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
       {(page === '首页' || starter) && <section className={'hero'+(page === '游戏' ? ' game-hero' : '')}>
         <div className="hero-content">
           <img className="team-portrait" src="/team.png" alt=""/>
@@ -220,7 +223,7 @@ async function start() {
     data.home = home
     data.project = project
   } catch (error) {data.error=(error as Error).message}
-  applyTheme(data.home?.account?.theme ?? 'system')
+  if (data.home?.account) applyTheme(data.home.account.theme)
   root.render(<App {...data}/>)
 }
 void start()

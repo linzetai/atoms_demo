@@ -212,7 +212,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           <a href="/my-projects"><FolderOpen size={15}/>所有项目</a>
           <button onClick={() => choosePanel('历史')}><History size={15}/>版本历史</button>
           {version && <a href={'/api'+versionRoute+'/export'}>下载当前版本 ZIP</a>}
-          <a href="/settings#credits">{project.credits.available} 积分</a>
+          <a href="/settings#credits">{home?.account?.show_balance===0?'构建积分':project.credits.available+' 积分'}</a>
         </Popup>
         {project.draft && <span className="badge">V{draftIndex}</span>}
         <span className="heading-spacer"/>

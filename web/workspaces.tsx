@@ -3,7 +3,7 @@ import {api, type Home, type Workspace} from './api'
 const titles = {owner:'所有者',editor:'编辑者',viewer:'查看者'}
 type Member = {id:string;display:string;email:string;role:'editor'|'viewer'}
 
-export function WorkspacePicker({home}: {home?:Home}) {
+export function WorkspacePicker({home,settings=false}: {home?:Home;settings?:boolean}) {
   const [items, setItems] = useState<Workspace[]>([])
   const [error, setError] = useState('')
   useEffect(() => {
@@ -16,12 +16,12 @@ export function WorkspacePicker({home}: {home?:Home}) {
       {items.length ? items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)
         : <option value={home.workspace.id}>{home.workspace.name}</option>}
     </select>
-    <a href="/settings#workspace"><small>{titles[home.workspace.role]} · 管理工作区</small></a>
+    {settings ? <small>{titles[home.workspace.role]}</small> : <a href="/settings#workspace"><small>{titles[home.workspace.role]} · 管理工作区</small></a>}
     {error && <small className="error" role="alert">{error}</small>}
   </div></div>
 }
 
-export function WorkspaceSettings({workspace, invite}: {workspace?:Workspace|null;invite?:string}) {
+export function WorkspaceSettings({workspace, invite, membersOnly=false}: {workspace?:Workspace|null;invite?:string;membersOnly?:boolean}) {
   const [members, setMembers] = useState<Member[]>([])
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
@@ -41,12 +41,12 @@ export function WorkspaceSettings({workspace, invite}: {workspace?:Workspace|nul
     finally { setBusy(false) }
   }
   return <section className="settings-panel">
-    <h2>{invite ? '工作区邀请' : '工作区'}</h2>
+    <h2>{invite ? '工作区邀请' : membersOnly ? '成员' : '工作区'}</h2>
     {invite ? <button className="primary" disabled={busy} onClick={() => void run(async () => {
       await api('/workspaces/join',{token:invite})
       location.assign('/')
     })}>接受邀请</button> : <>
-      <form className="settings-actions" onSubmit={e => {
+      {!membersOnly && <><form className="settings-actions" onSubmit={e => {
         e.preventDefault()
         const name = new FormData(e.currentTarget).get('name')
         void run(async () => {await api('/workspaces',{name}); location.assign('/settings#workspace'); location.reload()})
@@ -59,6 +59,8 @@ export function WorkspaceSettings({workspace, invite}: {workspace?:Workspace|nul
         void run(async () => {await api(base + '/rename',{name}); location.reload()})
       }}><label>工作区名称<input name="name" defaultValue={workspace.name} required maxLength={80}/></label>
         <button className="quiet" disabled={busy}>保存名称</button></form>}
+      </>}
+      {membersOnly && (workspace?.personal || workspace?.role !== 'owner') && <p>{workspace?.personal ? '个人工作区仅有你一位成员。' : '由工作区所有者管理成员。'}</p>}
       {workspace?.role === 'owner' && !workspace.personal && <>
         <form className="settings-actions" onSubmit={e => {
           e.preventDefault()

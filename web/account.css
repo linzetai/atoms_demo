@@ -1,0 +1,124 @@
+/* Account controls share the sidebar but open above its scrolling surface. */
+.sidebar .account-footer {
+  display:flex;align-items:center;gap:0;border:0;padding:0;flex:0 0 44px;margin-top:auto;
+}
+.account-footer .account-trigger,.account-footer .account-shortcut {
+  display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:8px;color:var(--ink);
+}
+.account-trigger {margin-right:auto}
+.account-trigger:hover,.account-shortcut:hover,.account-trigger[aria-expanded=true] {background:var(--selected)}
+.account-avatar {flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#4867ff;color:white;font-weight:600;font-size:14px;overflow:hidden}
+.account-avatar img {width:100%;height:100%;object-fit:cover}
+.rail .account-footer {flex-direction:column;flex-basis:auto}
+.rail .account-trigger {margin:0}
+.account-popup {
+  position:fixed;inset:auto;margin:0;width:242px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 72px);
+  padding:8px;border-radius:12px;border:1px solid var(--hover);background:var(--paper);color:var(--ink);
+  box-shadow:0 3px 10px rgb(0 0 0 / 10%),0 1px 3px rgb(0 0 0 / 6%);overflow-y:auto;overscroll-behavior:contain;
+  font-size:14px;line-height:22px;text-align:left;
+}
+.account-popup::backdrop {background:transparent}
+.account-identity {display:flex;align-items:center;gap:12px;padding:8px;margin-bottom:4px;min-height:54px}
+.account-identity strong,.account-identity small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-identity>div {min-width:0}
+.account-identity small {font-size:12px}
+.account-identity .account-avatar {width:32px;height:32px;font-size:16px}
+.account-item {display:flex;align-items:center;gap:9px;width:100%;height:36px;padding:0 8px;border-radius:8px;font-size:14px;text-align:left;color:var(--ink)}
+.account-item:hover:not(:disabled),.account-item[aria-expanded=true] {background:var(--hover)}
+.account-item svg,.settings-tabs svg {width:16px;height:16px;stroke-width:1.6;flex:none}
+.account-item .item-end {margin-left:auto;color:var(--muted)}
+.account-popup hr {border:0;border-top:1px solid var(--hover);margin:0 8px}
+.account-item.logout {color:light-dark(#c82424,#ff8787)}
+.account-submenu {position:fixed;padding:4px;width:156px;border-radius:10px;background:var(--paper);box-shadow:0 3px 16px rgb(0 0 0 / 16%)}
+.sheet-handle {display:none}
+.inbox-popup {width:420px;padding:24px}
+.inbox-head {display:flex;align-items:center;gap:4px;margin-bottom:16px}
+.inbox-head .pill-tabs {display:flex;flex:1}
+.inbox-head .pill-tabs button {flex:1}
+.notice-row {display:block;padding:12px 0;border-bottom:1px solid var(--line)}
+.notice-row p,.inbox-empty {color:var(--muted)}
+.profile-page {max-width:790px;margin:32px auto;padding:0 16px}
+.profile-page section {padding:32px;border-radius:16px;background:var(--paper);text-align:center}
+.profile-page section>a {display:block;margin-top:16px;text-decoration:underline}
+.profile-page .account-avatar,.avatar-upload .account-avatar {width:56px;height:56px}
+.settings {--rail-width:274px;background:var(--sidebar)}
+.settings-rail {padding:16px}
+.settings-back {margin:0;padding:0 8px;justify-content:start;gap:4px}
+.settings-rail h1 {font-size:18px;margin:20px 8px 24px}
+.settings-rail .workspace {height:38px;margin:0 0 14px;border:1px solid var(--line);background:var(--canvas);border-radius:8px;padding:0 10px}
+.settings-rail .workspace .avatar {display:none}
+.settings-rail .workspace>div {width:100%;display:flex;align-items:center;gap:8px}
+.settings-rail .workspace select {max-width:80%;background:transparent;border:0;font-size:14px}
+.settings-tabs {display:grid;gap:2px}
+.settings-tabs>small {padding:10px 8px 2px;font-size:12px}
+.settings-tabs>small:not(:first-child) {margin-top:12px}
+.settings-tabs a,.settings-tabs button,.usage-label {display:flex;align-items:center;gap:8px;height:38px;padding:8px;font-size:14px;border-radius:8px;color:var(--ink);font-weight:400}
+.settings-tabs a[aria-current] {font-weight:500}
+.settings-tabs a[href="#credits"],.usage-label+ a + button {padding-left:24px}
+.settings-content {min-width:0;width:auto;margin:12px 12px 12px 0;border-radius:16px;padding:32px;background:var(--canvas)}
+.settings-inner {max-width:790px;margin:auto;padding-right:14px}
+.settings-heading {margin-bottom:24px}
+.settings-heading h2 {font-size:18px;line-height:26px;margin:0 0 4px}
+.settings-heading p,.account-detail-row p {color:var(--muted);font-size:14px;line-height:22px;margin:0}
+.settings-panel.account-details {display:block;padding:4px 24px;border:1px solid var(--hover)}
+.account-detail-row {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:95px;padding:20px 0}
+.account-detail-row+.account-detail-row {border-top:1px solid var(--selected)}
+.account-detail-row strong {display:block;font-size:16px;line-height:24px;font-weight:600;margin-bottom:8px}
+.row-control {min-width:0;overflow-wrap:anywhere}
+.row-control a,.row-control button,.row-control form {display:inline-flex;align-items:center;gap:8px}
+.row-control a {text-decoration:underline}
+.row-control button {padding:6px}
+.row-control form input {max-width:180px}
+.avatar-upload {position:relative;cursor:pointer}
+.avatar-upload input {position:absolute;inset:0;opacity:0;cursor:pointer}
+.avatar-upload:focus-within {outline:2px solid var(--accent);border-radius:50%}
+@media(max-width:767px) {
+  .mobile-drawer .sidebar .account-footer {order:-1;align-self:end;flex:none;height:40px;margin:0 34px 0 auto}
+  .mobile-drawer .sidebar .brand-row {position:absolute;top:14px;left:14px}
+  .account-footer .account-trigger {order:1;margin:0}
+  .account-trigger .account-avatar {width:32px;height:32px}
+  .account-popup,.inbox-popup {inset:auto 0 0;width:100%;max-width:100%;max-height:82dvh;padding:0 16px max(16px,env(safe-area-inset-bottom));border-radius:24px 24px 0 0}
+  .account-popup::backdrop {background:rgb(0 0 0 / 38%);backdrop-filter:blur(4px)}
+  .sheet-handle {display:grid;place-items:center;width:100%;height:20px}
+  .sheet-handle span {height:4px;width:36px;border-radius:4px;background:var(--muted)}
+  .account-identity {min-height:58px}
+  .account-identity .account-avatar {width:40px;height:40px}
+  .account-item {height:46px}
+  .account-submenu {position:static;width:100%;padding:0 0 0 16px;box-shadow:none}
+  .settings {display:block;background:var(--paper)}
+  .settings-rail {padding:8px 16px 0;background:var(--paper)}
+  .settings-mobile-head {position:relative;display:grid;place-items:center;height:44px}
+  .settings-mobile-head h1 {margin:0;font-size:18px}
+  .settings-back {position:absolute;left:0;padding:0}
+  .settings-tabs {display:none}
+  .settings-index .settings-tabs,.settings-guest .settings-tabs {display:grid}
+  .settings-index .settings-content {display:none}
+  .settings-tabs a,.settings-tabs button,.usage-label {height:44px}
+  .settings-content {background:var(--paper);margin:0;padding:0 24px 24px}
+  .settings-inner {padding:0}
+  .settings-heading {display:none}
+  .settings-panel.account-details {border:0;padding:0}
+  .account-detail-row {align-items:start;flex-direction:column;gap:16px;padding:20px 0}
+  .row-control {width:100%}
+  .settings-guest .settings-tabs {display:flex;flex-wrap:wrap;align-items:center}
+  .settings-guest .settings-tabs small,.settings-guest .usage-label {display:none}
+}
+.credit-entry {display:flex;align-items:center;gap:10px;padding:8px 12px;flex:none;margin-top:auto;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.credit-entry strong {font-size:14px;font-weight:500}
+.credit-entry small {font-size:12px}
+.credit-entry svg:last-child {margin-left:auto}
+.credit-entry+.account-footer {margin-top:0}
+.rail .credit-entry,.mobile-drawer .credit-entry {display:none}
+.rail .account-footer {margin-top:auto}
+.account-detail-row select {width:auto;background:transparent;border:0}
+@media(max-width:767px) {
+  .account-detail-row:first-child {padding-top:8px}
+  .account-detail-row select {width:100%;height:40px}
+}
+.preferences .primary {margin:8px 0 16px}
+.preferences .preference-switch {appearance:none;position:relative;width:32px;height:18px;border:0;border-radius:12px;background:var(--muted);padding:0;cursor:pointer}
+.preference-switch:before {content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:white}
+.preferences .preference-switch:checked {background:var(--button)}
+.preference-switch:checked:before {left:17px}
+.account-identity strong {line-height:20px}
+.account-identity small {line-height:18px;margin-top:0}

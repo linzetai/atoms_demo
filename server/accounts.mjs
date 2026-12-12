@@ -45,7 +45,7 @@ export function registerAccounts(app, db, config) {
     item.count++
     attempts.set(key, item)
   }
-  const profile = id => db.get('SELECT id,email,display,theme,mode FROM accounts WHERE id=?', id)
+  const profile = id => db.get('SELECT id,email,display,theme,mode,avatar,public_profile,show_balance FROM accounts WHERE id=?', id)
   const personal = id => db.get('SELECT id,name FROM workspaces WHERE owner=? AND personal=1', id)
   const guestCount = guest => db.get('SELECT count(*) AS total FROM projects WHERE workspace IS NULL AND owner=?', guest).total
 
@@ -124,11 +124,17 @@ export function registerAccounts(app, db, config) {
     return {ok:true}
   })
   app.post('/api/account', async request => {
-    const account = requireAccount(request)
-    const {theme, mode} = request.body ?? {}
-    if (!['system','light','dark'].includes(theme) || !['build','plan'].includes(mode)) throw failure(400, '偏好无效')
-    db.run('UPDATE accounts SET display=?,theme=?,mode=? WHERE id=?', input(request.body.display,64),theme,mode,account.id)
+    const account = profile(requireAccount(request).id)
+    const {theme=account.theme, mode=account.mode, display=account.display, avatar=account.avatar, public_profile=account.public_profile, show_balance=account.show_balance} = request.body ?? {}
+    if (!['system','light','dark'].includes(theme) || !['build','plan'].includes(mode) || ![0,1].includes(public_profile) || ![0,1].includes(show_balance)) throw failure(400, '偏好无效')
+    if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 32000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(avatar))) throw failure(400, '头像格式无效')
+    db.run('UPDATE accounts SET display=?,theme=?,mode=?,avatar=?,public_profile=?,show_balance=? WHERE id=?', input(display,64),theme,mode,avatar,public_profile,show_balance,account.id)
     return profile(account.id)
+  })
+  app.get('/api/profiles/:id', async request => {
+    const person = db.get('SELECT display,avatar FROM accounts WHERE id=? AND (public_profile=1 OR id=?)',request.params.id,request.account?.id ?? null)
+    if (!person) throw failure(404,'个人主页未公开')
+    return person
   })
   app.post('/api/session/claim', async request => {
     const account = requireAccount(request)

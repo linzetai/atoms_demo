@@ -11,7 +11,7 @@ export type Project = ProjectSummary & {
   plans: {id: string; text: string; approved: string | null}[];
 }
 type Example = {id:string; saved:boolean;label:string;category:string;description:string;url:string}
-export type Home = {folders:{id:string;name:string}[];credits:Credits;account: {id:string; email:string; display:string; theme:string; mode:'build'|'plan'} | null; workspace: Workspace | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; examples:Example[]; example:Example}
+export type Home = {folders:{id:string;name:string}[];credits:Credits;account: {id:string; email:string; display:string; avatar:string|null; public_profile:number; show_balance:number; theme:string; mode:'build'|'plan'} | null; workspace: Workspace | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; examples:Example[]; example:Example}
 export type Selection = {path: string; selector: string; tag: string; text: string}
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'

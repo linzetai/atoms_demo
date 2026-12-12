@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
-import {cp, mkdir} from 'node:fs/promises'
+import {cp, mkdir, stat} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
@@ -14,7 +14,7 @@ import {createCredits} from './credits.mjs'
 import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
-import {createBuilder, repo} from './build.mjs'
+import {createBuilder, listFiles, repo} from './build.mjs'
 import {catalog, prepareExample, readingClub} from './examples.mjs'
 
 
@@ -127,6 +127,17 @@ export async function createPlatform(config, override, plugins = []) {
   const publicExample = (example,request) => ({...example,
     saved:!!db.get('SELECT 1 FROM saved_examples WHERE actor=? AND example=?',request.owner,example.id),
     url:config.artifactOrigin+'/examples/'+example.id+'/'})
+  app.get('/api/workspace-storage', async request => {
+    requireAccount(request)
+    const versions = db.all('SELECT DISTINCT v.source FROM versions v JOIN projects p ON p.id=v.project WHERE p.workspace=?',request.workspace.id)
+    let bytes = 0
+    for (const {source} of versions) {
+      for (const dir of [runs.sourceDir(source),runs.distDir(source)]) {
+        for (const file of await listFiles(dir)) bytes += (await stat(join(dir,file))).size
+      }
+    }
+    return {bytes,snapshots:versions.length}
+  })
   app.get('/api/home', async request => ({
     folders:listFolders(request),
     projects: request.workspace
@@ -314,7 +325,7 @@ export async function createPlatform(config, override, plugins = []) {
     await app.register(fastifyStatic, {root: config.webRoot, wildcard: false})
     app.get('/projects/:id', (_request, reply) => reply.sendFile('index.html'))
     app.get('/app-view', (_request, reply) => reply.header('Content-Security-Policy',"frame-ancestors 'none'").sendFile('index.html'))
-    for (const path of ['/game','/slides','/my-projects','/resources','/discover','/templates',...catalog.map(item => '/discover/'+item.id)]) {
+    for (const path of ['/profile/:id','/game','/slides','/my-projects','/resources','/discover','/templates',...catalog.map(item => '/discover/'+item.id)]) {
       app.get(path, (_request,reply) => reply.sendFile('index.html'))
     }
     app.get('/settings', (_request, reply) => reply.sendFile('index.html'))
