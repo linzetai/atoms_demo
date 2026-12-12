@@ -331,3 +331,10 @@ body {font-size:14px;line-height:1.5}
   .editor-shell[data-keyboard=open] .iteration {height:min(100px,50%);min-height:58px}
   .editor-shell[data-keyboard=open] .iteration textarea {min-height:20px}
 }
+.pending-message {flex:none;margin:4px 8px;padding:6px 10px;border:1px solid var(--line);border-radius:16px;font-size:13px}
+.pending-message>div {display:flex;align-items:center;gap:4px}
+.pending-message button {padding:5px 7px;border-radius:8px;color:var(--muted)}
+.pending-message button:hover {background:var(--hover)}
+.pending-message>div>button:first-child {margin-right:auto;display:flex;gap:4px;align-items:center;color:var(--ink)}
+.pending-message p {overflow-wrap:anywhere;max-height:18dvh;overflow:auto}
+.pending-message textarea {display:block;box-sizing:border-box;width:100%;font-size:16px;max-height:16dvh}

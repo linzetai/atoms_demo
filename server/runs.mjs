@@ -45,7 +45,10 @@ export function createRuns(db, config, override, credits) {
     db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane, after_run) VALUES(?,?,?,?,?,'queued',?,?,?,?)",
       id, project.id, kind, prompt, base, Date.now(), race, lane, after)
     credits.reserve(request,project,kind,id)
-    if (say) message(project.id, 'user', prompt)
+    if (say) {
+      const inserted = message(project.id, 'user', prompt)
+      db.run('UPDATE runs SET input_message=? WHERE id=?',inserted.lastInsertRowid,id)
+    }
     const target = previewTarget(request?.body?.viewport)
     if (target) event(id,'viewport',JSON.stringify(target))
     event(id, 'queued', '等待运行')
@@ -57,13 +60,16 @@ export function createRuns(db, config, override, credits) {
   function pump() {
     const limit = config.race ? 2 : 1
     while (tasks.size < limit && waiting.length) {
-      if (tasks.size) {
-        const next = get(waiting[0])
-        if (!next) { waiting.shift(); continue }
-        const current = tasks.values().next().value.run
-        if (!next.race || next.race !== current.race) break
-      }
-      const id = waiting.shift()
+      const index = waiting.findIndex(id => {
+        const next = get(id)
+        if (!next || next.state !== 'queued') return true
+        const previous = next.after_run && get(next.after_run)
+        if (previous && (active(previous.state) || (next.paused && previous.state === 'succeeded'))) return false
+        const current = tasks.values().next().value?.run
+        return !current || (next.race && next.race === current.race)
+      })
+      if (index < 0) break
+      const [id] = waiting.splice(index,1)
       const run = get(id)
       if (!run || !active(run.state)) continue
       const controller = new AbortController()
@@ -141,7 +147,7 @@ export function createRuns(db, config, override, credits) {
     }
   }
 
-  return {enqueue, get, event, bus, message, version, sourceDir, distDir, build,
+  return {enqueue, get, event, bus, pump, message, version, sourceDir, distDir, build,
     cancel(id) {
       if (tasks.has(id)) tasks.get(id).controller.abort()
       else if (get(id)?.state === 'queued') {

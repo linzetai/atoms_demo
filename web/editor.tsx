@@ -38,6 +38,8 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const [frameKey, setFrameKey] = useState(0)
   const [frameError, setFrameError] = useState('')
   const [prompt, setPrompt] = useState('')
+  const [queueOpen,setQueueOpen] = useState(false)
+  const [queueEdit,setQueueEdit] = useState<{id:string;text:string}>()
   const [mode, setMode] = useState('build')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -72,6 +74,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
         const entry = JSON.parse(event.data) as Activity
         if (disposed || entry.id <= (cursors.current.get(id) ?? 0)) return
         cursors.current.set(id,entry.id)
+        if (entry.kind === 'queue_updated' || entry.kind === 'running') void reload().catch(e=>setError(e.message))
         setActivities(prev => {
           const entries = prev[id] ?? []
           return {...prev, [id]: [...entries, entry]}
@@ -156,8 +159,9 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const canPublish = project.role === 'owner' && !project.archived
   const plan = project.plans[0]?.approved ? undefined : project.plans[0]
   const activeRuns = project.runs.filter(inProgress)
+  const queued = activeRuns.filter(run=>run.after_run && run.state === 'queued')
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
-  const queueAfter = activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
+  const queueAfter = !queued.length && activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
   const submit = () => {
     const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${prompt}` : prompt
     void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {setPrompt(current => current === prompt ? '' : current); setSelection(current => current === selection ? undefined : current); setChoice(undefined)})
@@ -167,8 +171,8 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const sendable = (!running || !!queueAfter) && !pending && !!prompt.trim()
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
   const conversationItems = [
-    ...project.messages.filter(m=>m.role !== 'plan').map(value=>({type:'message' as const,value,time:value.created,order:value.role === 'user' ? 0 : 2})),
-    ...project.runs.map(value=>{
+    ...project.messages.filter(m=>m.role !== 'plan' && !queued.some(run=>run.input_message === m.id)).map(value=>({type:'message' as const,value,time:value.created,order:value.role === 'user' ? 0 : 2})),
+    ...project.runs.filter(run=>!queued.includes(run)).map(value=>{
       const request = project.messages.find(m=>m.role === 'user' && m.text === value.prompt && Math.abs(m.created-value.created)<100)
       return {type:'run' as const,value,time:request?.created ?? value.created,order:1}
     })
@@ -257,6 +261,19 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
             })}>批准并构建</button></div>}
           {!running && version && <button className="result-version" onClick={() => choosePanel('预览')}><Layers size={17}/><span><strong>版本 {project.versions.length-project.versions.indexOf(version)}</strong><small>{version.label}</small></span><ChevronRight size={15}/></button>}
         </div>
+        {queued.map(run=>{
+          const path = '/runs/'+run.id
+          return <section key={run.id} className="pending-message" aria-label="待处理消息">
+            <div><button aria-expanded={queueOpen} onClick={()=>setQueueOpen(!queueOpen)}>队列（{queued.length}）<ChevronDown size={14}/></button>
+              {canEdit && <><button disabled={pending} onClick={()=>void mutate(path+'/queue',{paused:!run.paused})}>{run.paused ? '恢复处理' : '暂停处理'}</button>
+              <button disabled={pending} onClick={()=>void mutate(path+'/cancel',{})}>移除</button></>}</div>
+            {queueOpen && (queueEdit?.id === run.id ? <form onSubmit={e=>{e.preventDefault();void mutate(path+'/queue',{prompt:queueEdit.text},()=>setQueueEdit(undefined))}}>
+              <textarea aria-label="待处理的需求" value={queueEdit.text} maxLength={7600} onChange={e=>setQueueEdit({id:run.id,text:e.target.value})}/>
+              <button disabled={!canEdit || pending || !queueEdit.text.trim()}>保存修改</button>
+              <button type="button" onClick={()=>setQueueEdit(undefined)}>取消编辑</button></form> :
+              <p>{run.prompt} {canEdit && <button onClick={()=>setQueueEdit({id:run.id,text:run.prompt})}>编辑</button>}</p>)}
+          </section>
+        })}
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();if (sendable) submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
           <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>

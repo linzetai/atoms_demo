@@ -239,6 +239,23 @@ export async function createPlatform(config, override, plugins = []) {
     if (!run || run.project !== p.id) throw failure(404, '运行不存在')
     return {p, run}
   }
+  app.post('/api/projects/:id/runs/:run/queue', async request => {
+    const {run} = ownedRun(request)
+    if (!run.after_run || run.state !== 'queued') throw failure(409,'消息已开始处理，请刷新队列')
+    const {paused,prompt} = request.body ?? {}
+    if (typeof paused !== 'boolean' && typeof prompt !== 'string') throw failure(400,'需要提供待修改的消息或暂停状态')
+    db.tx(() => {
+      if (typeof prompt === 'string') {
+        const text = input(prompt)
+        db.run('UPDATE runs SET prompt=? WHERE id=?',text,run.id)
+        db.run('UPDATE messages SET text=? WHERE id=? AND project=?',text,run.input_message,run.project)
+      }
+      if (typeof paused === 'boolean') db.run('UPDATE runs SET paused=? WHERE id=?',Number(paused),run.id)
+    })
+    runs.event(run.id,'queue_updated','待处理消息已更新')
+    queueMicrotask(runs.pump)
+    return {ok:true}
+  })
   app.post('/api/projects/:id/runs/:run/cancel', async request => {
     const {run} = ownedRun(request)
     runs.cancel(run.id)
