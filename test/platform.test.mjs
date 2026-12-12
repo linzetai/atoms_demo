@@ -121,6 +121,17 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.equal((await call(route + '/publish', {})).url,url)
   assert.deepEqual(await call(route + '/records'),records)
 
+  const lead = await call(route+'/runs',{mode:'build',prompt:'补充活动说明'})
+  const second = await call(route+'/runs',{mode:'build',prompt:'调整按钮',after:lead.runId})
+  const stale = await query(route+'/runs',{mode:'build',prompt:'旧的依赖',after:lead.runId})
+  assert.equal(stale.statusCode,409)
+  const serial = await wait(second.runId)
+  assert.equal(serial.versions.find(v => v.id === second.runId).parent,lead.runId)
+  const failing = await call(route+'/runs',{mode:'build',prompt:'[fail] 构建失败'})
+  const dependent = await call(route+'/runs',{mode:'build',prompt:'等待失败的构建',after:failing.runId})
+  await wait(dependent.runId,'failed')
+  assert.equal((await call('/credits/usage')).find(item => item.run === dependent.runId).state,'released')
+
   const partialRace = await call(route + '/race',{prompt:'仅让 A 失败'})
   await wait(partialRace.runs[0],'failed')
   await wait(partialRace.runs[1])

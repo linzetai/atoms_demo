@@ -1,7 +1,7 @@
 export type Credits = {plan:'guest'|'free'|'pro'; available:number; free:number; pro:number; reserved:number; expires:number|null;
   costs:{plan:number;revise:number;build:number;race:number};allowances:{guest:number;free:number;pro:number}}
 export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number}
-export type Run = {id: string; kind: 'build' | 'plan'; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
+export type Run = {id: string; kind: 'build' | 'plan'; after_run:string|null; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
 export type Activity = {id: number; kind: string; text: string}
 export type Version = {id: string; parent: string | null; label: string; previewUrl: string; privateData:boolean; ticket:string; race: string | null; routes: {label: string; path: string}[]}
 export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number; favorite?:number;folder?:string|null}

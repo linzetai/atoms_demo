@@ -109,6 +109,7 @@ test('工作区邀请、只读访问和成员移除', async ({page,browser}) => 
     await viewer.goto(url)
     await viewer.reload()
     await viewer.getByRole('button',{name:'接受邀请'}).click()
+    await expect(viewer).toHaveURL(new URL('/',url).href)
     await viewer.goto('/projects/' + id)
     await expect(viewer.frameLocator('iframe[title="应用预览"]').getByRole('heading',{name:'城市读书会'})).toBeVisible()
     await expect(viewer.getByRole('button',{name:'发布',exact:true})).toHaveCount(0)

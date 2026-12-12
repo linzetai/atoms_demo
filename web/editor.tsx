@@ -33,6 +33,8 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
   const [diff, setDiff] = useState(false)
   const [records, setRecords] = useState<RecordItem[]>([])
   const [publishOpen, setPublishOpen] = useState(false)
+  const conversation = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
   const frame = useRef<HTMLIFrameElement>(null)
   const reload = useCallback(async () => {
     const result = await api<Project>(route)
@@ -40,9 +42,9 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
     return result
   }, [route])
   useEffect(() => { void reload().catch(e => setError(e.message)) }, [reload])
-  const recent = project?.runs[0]
+  const recent = project?.runs.find(r => r.state === 'running') ?? project?.runs[0]
   const watched = project?.runs.filter(run =>
-    run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
+    inProgress(run) || run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
   useEffect(() => {
     if (!watched) return
     const sources = watched.split(',').map(id => {
@@ -69,6 +71,9 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
     setPanel(name)
     setMobileSide('产物')
   }
+  useEffect(() => {
+    if (conversation.current && atBottom.current) conversation.current.scrollTop = conversation.current.scrollHeight
+  },[events.length, project?.messages.length, running])
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
   useDataBridge(frame,'preview',version?.id ?? '',version?.ticket)
   const versionRoute = version ? route + '/versions/' + version.id : ''
@@ -124,15 +129,17 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
   const canEdit = project.role !== 'viewer' && !project.archived
   const canPublish = project.role === 'owner' && !project.archived
   const plan = project.plans[0]?.approved ? undefined : project.plans[0]
-  const currentRuns = project.runs[0]?.race ? project.runs.filter(run => run.race === project.runs[0].race) : project.runs.slice(0,1)
+  const activeRuns = project.runs.filter(inProgress)
+  const currentRuns = activeRuns.length ? activeRuns : project.runs[0]?.race ? project.runs.filter(run => run.race === project.runs[0].race) : project.runs.slice(0,1)
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
+  const queueAfter = activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
   const submit = () => {
     const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${prompt}` : prompt
-    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode}, () => {setPrompt(''); setSelection(undefined); setChoice(undefined)})
+    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {setPrompt(''); setSelection(undefined); setChoice(undefined)})
   }
   const artifactTabs = <div className="tabs artifact-tabs">{[[Eye,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
     <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>
-  const sendable = !running && !pending && !!prompt.trim()
+  const sendable = (!running || !!queueAfter) && !pending && !!prompt.trim()
   const shareUrl = project.publicUrl ?? location.href.split('#')[0]
   return <div className={'editor-shell' + (chatHidden ? ' chat-hidden' : '')}>
     <header className="editor-head">
@@ -176,7 +183,10 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
     <div className="mobile-tabs tabs">{['对话','产物'].map(side => <button key={side} className={mobileSide === side ? 'selected' : ''} onClick={() => setMobileSide(side)}>{side}</button>)}</div>
     <div className={'editor-grid mobile-' + (mobileSide === '产物' ? 'artifact' : 'chat')}>
       <section className="conversation">
-        <div className="conversation-scroll">
+        <div className="conversation-scroll" ref={conversation} onScroll={e => {
+          const el = e.currentTarget
+          atBottom.current = el.scrollHeight-el.scrollTop-el.clientHeight < 60
+        }}>
           {project.messages.length === 0 && <p className="muted">描述你想如何修改这个应用。</p>}
           {project.messages.filter(message => message.role !== 'plan').map(message =>
             <div key={message.id} className={'message ' + message.role}><small>{message.role === 'user' ? '你' : 'Forma'}</small><p>{message.text}</p></div>)}
@@ -205,9 +215,9 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
         </div>
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();if (sendable) submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
-          <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="继续描述你想改什么…"/>
+          <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>
           <div className="compose-actions"><ModePicker mode={mode} onChange={setMode} race={project.canRace}/><span className="heading-spacer"/>
-            <button className="send" aria-label="发送修改" disabled={running || pending || !prompt.trim()}><ArrowUp size={18}/></button></div>
+            <button className="send" aria-label={queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button></div>
         </form>}
         {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
       </section>

@@ -79,7 +79,8 @@ export function openStore(root) {
       PRIMARY KEY(actor,project));`,
     `CREATE TABLE folders(id TEXT PRIMARY KEY,scope TEXT NOT NULL,name TEXT NOT NULL);
     CREATE INDEX folder_scope ON folders(scope);
-    ALTER TABLE projects ADD COLUMN folder TEXT REFERENCES folders(id);`
+    ALTER TABLE projects ADD COLUMN folder TEXT REFERENCES folders(id);`,
+    `ALTER TABLE runs ADD COLUMN after_run TEXT REFERENCES runs(id);`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

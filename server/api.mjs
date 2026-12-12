@@ -174,9 +174,14 @@ export async function createPlatform(config, override, plugins = []) {
     const prompt = input(request.body?.prompt)
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return credits.once(request, () => {
-      busy(p)
+      const after = request.body?.after
+      if (after !== undefined) {
+        const latest = db.get('SELECT id,state,kind,race,result FROM runs WHERE project=? ORDER BY created DESC,rowid DESC LIMIT 1',p.id)
+        if (typeof after !== 'string' || !latest || latest.id !== after || latest.race || latest.kind !== 'build' ||
+          !(active(latest.state) || (latest.state === 'succeeded' && p.draft === latest.result))) throw failure(409,'项目运行已变化，请刷新后重试')
+      } else busy(p)
       generationReady(request.owner)
-      return {runId:runs.enqueue(p,kind,prompt,{request})}
+      return {runId:runs.enqueue(p,kind,prompt,{request,after})}
     })
   })
   function ownedPlan(request) {

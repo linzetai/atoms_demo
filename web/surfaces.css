@@ -22,7 +22,7 @@ body {font-size:14px;line-height:1.5}
 .dash-top {height:56px;border:0}
 .hero {min-height:clamp(430px,74dvh,640px);display:grid;align-items:center;padding:32px}
 .hero-content {width:min(100%,712px)}
-.hero h1 {font:400 clamp(26px,3vw,36px)/1.22 "IBM Plex Serif","Songti SC","STSong",serif;margin:0 0 24px;letter-spacing:normal;text-wrap:balance}
+.hero h1 {font:400 clamp(26px,3vw,36px)/1.22 "IBM Plex Serif","PingFang SC","Microsoft YaHei",sans-serif;margin:0 0 24px;letter-spacing:normal;text-wrap:balance}
 .composer {padding:14px 15px 10px;border-radius:20px;display:flex;flex-direction:column}
 .hero-composer {height:156px}
 .composer textarea {flex:1;min-height:0;padding:0;resize:none;font-size:16px;line-height:24px}

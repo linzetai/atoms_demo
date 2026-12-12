@@ -3,6 +3,7 @@ import {EventEmitter} from 'node:events'
 import {mkdir, rename, rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createBuilder, prepareSource} from './build.mjs'
+import {projectRole} from './workspaces.mjs'
 import {fixtureGenerate} from './fixture.mjs'
 import {createPiGenerator} from './pi.mjs'
 
@@ -38,10 +39,10 @@ export function createRuns(db, config, override, credits) {
     })
   }
 
-  function enqueue(project, kind, prompt, {race = null, lane = null, say = true, base = project.draft, request} = {}) {
+  function enqueue(project, kind, prompt, {race = null, lane = null, say = true, base = project.draft, request, after = null} = {}) {
     const id = uuid()
-    db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane) VALUES(?,?,?,?,?,'queued',?,?,?)",
-      id, project.id, kind, prompt, base, Date.now(), race, lane)
+    db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane, after_run) VALUES(?,?,?,?,?,'queued',?,?,?,?)",
+      id, project.id, kind, prompt, base, Date.now(), race, lane, after)
     credits.reserve(request,project,kind,id)
     if (say) message(project.id, 'user', prompt)
     event(id, 'queued', '等待运行')
@@ -81,6 +82,16 @@ export function createRuns(db, config, override, credits) {
     emit('running', '开始' + (run.kind === 'plan' ? '规划' : '生成'))
     let snapshot
     try {
+      if (run.after_run) {
+        const p = db.get('SELECT * FROM projects WHERE id=?',run.project)
+        const actor = db.get('SELECT actor FROM credit_uses WHERE id=?',run.id).actor
+        const role = projectRole(db,p,p.workspace ? {account:actor} : {guest:actor})
+        if (!role || role === 'viewer' || p.archived) throw new Error('项目已归档或编辑权限已变更')
+        const previous = get(run.after_run)
+        if (previous?.state !== 'succeeded' || previous.result !== p.draft) throw new Error('上一轮未生成当前草稿，请确认后重试')
+        run.base = p.draft
+        db.run('UPDATE runs SET base=? WHERE id=?',run.base,run.id)
+      }
       await mkdir(dir, {recursive: true})
       await prepareSource(run.base ? sourceDir(version(run.base).source) : null, source)
       const history = db.all('SELECT role,text FROM messages WHERE project=? ORDER BY id DESC LIMIT 10', run.project)

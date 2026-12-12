@@ -49,5 +49,6 @@ createRoot(document.getElementById('root')).render(<App />)
     collections: {registrations: {name: 'string'}}
   }))
   emit('tool', '测试适配器保存 src/main.jsx')
+  emit('source', 'src/main.jsx\n' + (await readFile(file,'utf8')).slice(0,6000))
   return '已完成测试构建源码。'
 }
