@@ -1,0 +1,43 @@
+/* Opt-in geometry for single-screen games. The application supplies all artwork and colors.
+   Direct children of the shell: HUD, stage (containing the board), and controls. */
+[data-game-shell] {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100dvh;
+  min-block-size: 260px;
+  display: grid;
+  grid-template: "hud" auto "stage" minmax(80px, 1fr) "controls" auto / minmax(0, 1fr);
+  gap: clamp(4px, 1.4vmin, 16px);
+  padding: clamp(6px, 2vmin, 24px);
+  padding-bottom: max(clamp(6px, 2vmin, 24px), env(safe-area-inset-bottom));
+}
+[data-game-hud] { grid-area: hud; min-inline-size: 0; }
+[data-game-stage] {
+  grid-area: stage;
+  min-inline-size: 0;
+  min-block-size: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+[data-game-board] {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+}
+[data-game-board] > canvas, [data-game-board] > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+[data-game-controls] { grid-area: controls; min-inline-size: 0; align-self: center; }
+@media (min-width: 620px) {
+  [data-game-shell] {
+    grid-template: "hud hud" auto "stage controls" minmax(80px, 1fr) / minmax(0, 1fr) minmax(140px, 26%);
+  }
+}
+@media (max-height: 420px) {
+  [data-game-shell] { gap: 4px; padding: 4px; }
+  [data-game-secondary] { display: none; }
+}

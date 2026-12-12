@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {createBuilder, prepareSource} from './build.mjs'
 import {projectRole} from './workspaces.mjs'
 import {fixtureGenerate} from './fixture.mjs'
+import {previewTarget} from './design.mjs'
 import {createPiGenerator} from './pi.mjs'
 
 export const uuid = () => randomUUID()
@@ -45,6 +46,8 @@ export function createRuns(db, config, override, credits) {
       id, project.id, kind, prompt, base, Date.now(), race, lane, after)
     credits.reserve(request,project,kind,id)
     if (say) message(project.id, 'user', prompt)
+    const target = previewTarget(request?.body?.viewport)
+    if (target) event(id,'viewport',JSON.stringify(target))
     event(id, 'queued', '等待运行')
     waiting.push(id)
     queueMicrotask(pump)
@@ -96,7 +99,9 @@ export function createRuns(db, config, override, credits) {
       await prepareSource(run.base ? sourceDir(version(run.base).source) : null, source)
       const history = db.all('SELECT role,text FROM messages WHERE project=? ORDER BY id DESC LIMIT 10', run.project)
         .reverse().map(item => ({...item, text: item.text.slice(0, 5000)}))
-      const note = (await generate({run, dir: source, out, emit, signal, history, build})).slice(0, 12000)
+      const target = db.get("SELECT text FROM events WHERE run=? AND kind='viewport' LIMIT 1",run.id)
+      const viewport = target ? JSON.parse(target.text) : null
+      const note = (await generate({run, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
       signal.throwIfAborted()
       if (run.kind === 'plan') {
         db.tx(() => {

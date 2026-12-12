@@ -1,3 +1,4 @@
+import {designBrief} from './design.mjs'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
 import {listFiles, readSource, sourceFile} from './build.mjs'
@@ -12,7 +13,7 @@ const tool = (name, description, properties, execute) => ({
 
 export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
   let initialize
-  return async ({run, dir, out, emit, build, signal, history}) => {
+  return async ({run, dir, out, emit, build, signal, history, viewport}) => {
     if (!apiKey) throw new Error('模型尚未配置，请先使用示例或配置 DEEPSEEK_API_KEY')
     initialize ??= (async () => {
       const pi = await import('@earendil-works/pi-coding-agent')
@@ -40,7 +41,7 @@ export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
     const role = planning
       ? '你是 Web 产品规划智能体。用请求的语言给出简短可执行的计划，列出页面、交互、数据和验收标准。信息有歧义时说明假设或提出问题。'
       : `你是 Web 产品编码智能体。只在当前项目工具中操作。先读取现有文件，按用户的语言实现真实可用的 React 应用，尽量保持已有功能。支持 index.html、src/ 下的 JSX、TSX、CSS、JSON 和 app.json。依赖只有 React 和 React DOM。通过 hash 路由切换页面，app.json 可声明 routes，例如 {"routes":[{"label":"首页","path":"#/"}]}。页面尽量用本地 CSS，保持响应式和可访问性。可给主要控件添加稳定 id。完成后调用 build_app，修复错误并简述结果。仅为生成应用编写业务功能。`
-    const system = role + '\n平台数据接口：' + dataContract
+    const system = [role,designBrief(viewport),'平台数据接口：'+dataContract].join('\n')
     const settings = pi.SettingsManager.inMemory({retry: {enabled: false}})
     const loader = new pi.DefaultResourceLoader({
       cwd: dir, agentDir: root, settingsManager: settings, noExtensions: true,

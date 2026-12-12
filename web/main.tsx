@@ -2,7 +2,7 @@ import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
-import {api, type Home} from './api'
+import {api, previewViewport, type Home} from './api'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
@@ -51,7 +51,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     setPending(true)
     setError('')
     try {
-      const result = await api<{id: string}>('/projects', body)
+      const result = await api<{id: string}>('/projects', {...body,viewport:previewViewport()})
       location.assign('/projects/' + result.id)
     } catch (error) {
       setError((error as Error).message)

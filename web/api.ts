@@ -24,3 +24,12 @@ export async function api<T = unknown>(path: string, body?: object): Promise<T> 
   if (!response.ok) throw new Error(data.error ?? '请求失败')
   return data as T
 }
+
+export function previewViewport(frame?:HTMLIFrameElement|null) {
+  const rect = frame?.getBoundingClientRect()
+  const compact = innerWidth < 768
+  const input = matchMedia('(pointer:coarse)').matches ? 'touch' : 'pointer'
+  const from = compact ? 'compact' : 'wide'
+  if (frame && rect && rect.width > 0 && rect.height > 0) return {width:frame.clientWidth,height:frame.clientHeight,input,from}
+  return {width:compact ? innerWidth : innerWidth-510,height:innerHeight-(compact ? 66 : 54),input,from}
+}

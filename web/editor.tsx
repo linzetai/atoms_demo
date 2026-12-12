@@ -3,7 +3,7 @@ import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, Che
 import {AgentMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
-import {api, inProgress, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
+import {api, inProgress, previewViewport, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
 
 export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const route = '/projects/' + projectId
@@ -129,7 +129,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
     setPending(true)
     setError('')
     try {
-      const result = await api<T>(route + path, data)
+      const result = await api<T>(route + path, ['/runs','/race'].includes(path) || /\/(approve|retry)$/.test(path) ? {...data,viewport:previewViewport(frame.current)} : data)
       await reload()
       done?.(result)
     } catch (error) {setError((error as Error).message)}

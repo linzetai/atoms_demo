@@ -49,10 +49,12 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   const pair = await Promise.all([call('/credits/redeem',{code}),call('/credits/redeem',{code})])
   assert.deepEqual(pair[0],pair[1])
   assert.equal((await call('/home')).credits.available,120)
-  const request = {mode:'plan',prompt:'做活动报名'}
+  const viewport = {width:390,height:778,input:'touch',from:'compact'}
+  const request = {mode:'plan',prompt:'做活动报名',viewport}
   const firstRequest = (await query('/projects',request,'create-test-001')).json()
   assert.deepEqual((await query('/projects',request,'create-test-001')).json(),firstRequest)
   const {id,runId} = firstRequest
+  assert.deepEqual(JSON.parse(db.get("SELECT text FROM events WHERE run=? AND kind='viewport'",runId).text),viewport)
   const route = '/projects/' + id
   const wait = async (id, state = 'succeeded') => {
     for (let attempt=0; attempt<160; attempt++) {
