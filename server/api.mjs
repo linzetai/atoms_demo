@@ -15,7 +15,7 @@ import {registerPrivateData} from './private-data.mjs'
 import {createPreviewAccess} from './preview.mjs'
 import {createCredits} from './credits.mjs'
 import {openStore} from './store.mjs'
-import {active, createRuns, uuid} from './runs.mjs'
+import {active, createRuns, projectTitle, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
 import {createBuilder, listFiles, repo} from './build.mjs'
 import {catalog, prepareExample, readingClub} from './examples.mjs'
@@ -104,7 +104,7 @@ export async function createPlatform(config, override, plugins = []) {
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
-      return {...v, presentation:!!p.deck_style && existsSync(join(runs.distDir(v.source),'presentation.pptx')), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:!!p.deck_style && existsSync(join(runs.distDir(v.source),'presentation.pptx')), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
         ticket:preview.issue(request,v),routes:info.routes}
     }))
     return {...snapshot, versions:summaries}
@@ -205,8 +205,7 @@ export async function createPlatform(config, override, plugins = []) {
       generationReady(request.owner)
       const style=request.body?.productType==='slides' ? (request.body.slideTheme ?? 'folio') : null
       if (style!==null && !slideTheme(style)) throw failure(400,'无效的幻灯片模板')
-      const subject = prompt.split(/[。！？!?\n]/u).find(part => part.trim())?.trim() ?? prompt
-      const p = makeProject(request, (subject.replace(/^(?:请)?(?:做|开发|创建|制作)一个\s*/u, '') || subject).slice(0,36),typeof style==='object' && style!==null ? JSON.stringify(slideTheme(style)) : style)
+      const p = makeProject(request, projectTitle(prompt),typeof style==='object' && style!==null ? JSON.stringify(slideTheme(style)) : style)
       return {id: p.id, runId: runs.enqueue(p, kind, prompt, {request})}
     })
   })

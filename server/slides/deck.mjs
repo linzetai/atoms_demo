@@ -53,7 +53,7 @@ export async function createDeck({config,run,dir,signal,emit,theme}) {
   await cp(new URL('./viewer.jsx',import.meta.url),join(dir,'src/main.jsx'))
   await cp(new URL('./layout.mjs',import.meta.url),join(dir,'src/layout.js'))
   await cp(new URL('./viewer.css',import.meta.url),join(dir,'src/slides.css'))
-  await writeFile(join(dir,'app.json'),JSON.stringify({routes:deck.slides.map((s,i)=>({label:s.title,path:'#/slide/'+(i+1)}))}))
+  await writeFile(join(dir,'app.json'),JSON.stringify({presentationTitle:deck.title,routes:deck.slides.map((s,i)=>({label:s.title,path:'#/slide/'+(i+1)}))}))
   return deck
 }
 

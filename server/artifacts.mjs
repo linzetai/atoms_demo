@@ -25,7 +25,7 @@ export async function manifest(runs, version) {
       }
       return schema.length && schema.length <= 16 ? [[name, Object.fromEntries(schema)]] : []
     }))
-    return {routes, collections, privateCollections}
+    return {routes, collections, privateCollections, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
   } catch {
     return {routes: [], collections: {}, privateCollections:{}}
   }

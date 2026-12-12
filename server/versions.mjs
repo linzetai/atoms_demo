@@ -2,6 +2,7 @@ import {cp, readFile, rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createTwoFilesPatch} from 'diff'
 import {zipSync} from 'fflate'
+import {manifest} from './artifacts.mjs'
 import {listFiles, readSource} from './build.mjs'
 import {uuid} from './runs.mjs'
 import {failure, input} from './http.mjs'
@@ -68,8 +69,9 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
       if(error.code==='ENOENT') throw failure(404,'此历史版本没有 PowerPoint 文件')
       throw error
     })
+    const title=(await manifest(runs,version)).presentationTitle || /^已完成《(.+?)》，共/.exec(version.label)?.[1] || p.title
     return reply.type('application/vnd.openxmlformats-officedocument.presentationml.presentation')
-      .header('Content-Disposition',"attachment; filename=presentation.pptx; filename*=UTF-8''"+encodeURIComponent(p.title+'.pptx'))
+      .header('Content-Disposition',"attachment; filename=presentation.pptx; filename*=UTF-8''"+encodeURIComponent(title+'.pptx'))
       .send(bytes)
   })
   app.get('/api/projects/:id/versions/:version/export', async (request, reply) => {

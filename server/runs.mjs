@@ -12,6 +12,11 @@ import {createPiGenerator} from './pi.mjs'
 export const uuid = () => randomUUID()
 export const active = state => state === 'queued' || state === 'running'
 
+export function projectTitle(prompt) {
+  const first=prompt.split(/[。！？!?\n]/u).find(part=>part.trim())?.trim()||prompt
+  return (first.replace(/^(?:请)?(?:做|开发|创建|制作)一个\s*/u,'')||first).slice(0,36)
+}
+
 export function createRuns(db, config, override, credits) {
   const {root, fixture} = config
   const workspaces = join(root, 'runs')
@@ -130,6 +135,10 @@ export function createRuns(db, config, override, credits) {
         db.tx(() => {
           db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', run.id, run.project, run.base, run.id,
             run.lane ? '候选 ' + run.lane : note.split('\n')[0].slice(0, 65), Date.now(), run.race)
+          if(deck && !run.base && !run.race) {
+            const first=db.get("SELECT text FROM messages WHERE project=? AND role='user' ORDER BY id LIMIT 1",run.project)?.text || run.prompt
+            db.run('UPDATE projects SET title=? WHERE id=? AND title=? AND draft IS NULL',deck.title,run.project,projectTitle(first))
+          }
           if (!run.race) db.run('UPDATE projects SET draft=? WHERE id=?', run.id, run.project)
           db.run("UPDATE runs SET state='succeeded', result=? WHERE id=?", run.id, run.id)
           credits.settle(run.id,true)

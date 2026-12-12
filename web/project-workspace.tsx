@@ -30,7 +30,7 @@ export function ProjectAssets({route,project,version,canEdit}:{route:string;proj
     }catch(e){setError((e as Error).message)}finally{setBusy(false);if(file.current)file.current.value=''}
   }
   const list=items.map(a=>({...a,href:'/api'+base+'/'+a.id}))
-  if(version?.presentation)list.unshift({id:version.id,name:project.title+'.pptx',category:'演示文稿',bytes:0,created:0,href:'/api'+route+'/versions/'+version.id+'/presentation'})
+  if(version?.presentation)list.unshift({id:version.id,name:(version.presentationTitle||project.title)+'.pptx',category:'演示文稿',bytes:0,created:0,href:'/api'+route+'/versions/'+version.id+'/presentation'})
   const visible=list.filter(a=>(category==='全部'||a.category===category)&&a.name.toLowerCase().includes(query.toLowerCase()))
   return <section className="work-assets"><header><div className="pill-tabs" role="tablist" aria-label="查看">{['卡片','树'].map(v=><button key={v} role="tab" aria-selected={view===v} onClick={()=>setView(v)}>{v}</button>)}</div>
     <input aria-label="搜索素材" placeholder="搜索素材" value={query} onChange={e=>setQuery(e.target.value)}/></header>

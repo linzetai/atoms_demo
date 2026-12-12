@@ -122,6 +122,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
   useDataBridge(frame,'preview',version?.id ?? '',version?.ticket)
   const slidePages=version?.presentation ? version.routes : []
+  const deckTitle=version?.presentationTitle || project?.title
   const slideIndex=Math.max(0,slidePages.findIndex(p=>p.path===nav))
   const flipSlide=(index:number)=>{
     const target=slidePages[index]
@@ -305,7 +306,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
             </div>}
             </>}/>
           })}
-          {!!slidePages.length && version && <a className="deck-delivery" href={'/api'+versionRoute+'/presentation'} download><Presentation size={25}/><span><strong>{project.title}.pptx</strong><small>{slidePages.length} 页 · PowerPoint</small></span><Download size={16}/></a>}
+          {!!slidePages.length && version && <div className="deck-delivery"><button aria-label={'点击查看：'+deckTitle+'.pptx'} onClick={()=>choosePanel('预览')}><Presentation size={25}/><span><strong>{deckTitle}.pptx</strong><small>点击查看 · {slidePages.length} 页</small></span></button>
+            <a aria-label={'下载 '+deckTitle+'.pptx'} href={'/api'+versionRoute+'/presentation'} download><Download size={17}/></a></div>}
           {plan && <div className="plan-card"><strong>构建方案</strong>
             <textarea aria-label="修订计划" readOnly={!canEdit} value={planEdit?.id === plan.id ? planEdit.text : plan.text}
               onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>

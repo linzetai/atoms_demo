@@ -14,7 +14,7 @@ for(const width of [1440,390]){
     await expect(page.getByRole('button',{name:'删除模板'})).toBeVisible()
     await page.getByLabel('应用需求').fill('为社区读书会制作 4 页中文演示，分别介绍活动目标、活动流程、时间安排和报名方式。')
     await page.getByRole('button',{name:'开始',exact:true}).click()
-    const download=page.getByRole('link',{name:/\.pptx/})
+    const download=page.getByRole('link',{name:'下载 社区读书会.pptx'})
     await expect(download).toBeVisible({timeout:30000})
     const url=await download.getAttribute('href')
     const response=await page.request.get(url)
