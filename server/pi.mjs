@@ -1,3 +1,4 @@
+import {publicProgress} from './public-progress.mjs'
 import {designBrief} from './design.mjs'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
@@ -77,7 +78,9 @@ export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
     })
     const abort = () => { void session.abort().catch(() => {}) }
     signal.addEventListener('abort', abort, {once: true})
+    const progress = publicProgress(emit)
     const unsubscribe = session.subscribe(event => {
+      progress.receive(event)
       if (event.type === 'tool_execution_start') {
         emit('tool', event.toolName + (event.args?.path ? ' ' + event.args.path : ''))
       }
@@ -99,6 +102,7 @@ export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
     } finally {
       signal.removeEventListener('abort', abort)
       unsubscribe()
+      progress.flush()
       session.dispose()
     }
   }

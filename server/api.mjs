@@ -259,7 +259,7 @@ export async function createPlatform(config, override, plugins = []) {
     const {run} = ownedRun(request)
     let cursor = Math.max(0, Number(request.headers['last-event-id'] ?? request.query.after) || 0)
     reply.hijack()
-    reply.raw.writeHead(200, {...reply.getHeaders(), 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no'})
+    reply.raw.writeHead(200, {...reply.getHeaders(), 'Content-Type': 'text/event-stream', 'Cache-Control':'no-cache, no-transform', 'X-Accel-Buffering': 'no'})
     const close = () => { clearInterval(ping); runs.bus.off(run.id, flush) }
     const allowed = () => {
       const row = db.get('SELECT * FROM projects WHERE id=?', run.project)
