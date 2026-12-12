@@ -161,7 +161,7 @@ td, th { text-align: left; padding: 10px; border: 1px solid var(--line); overflo
 .published-url { display: block; color: var(--accent); overflow-wrap: anywhere; margin-bottom: 14px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .mobile-tabs { display: none; }
-@media (max-width: 750px) {
+@media (max-width: 767px) {
   .dashboard { grid-template-columns: 1fr; align-content: start; }
   .sidebar { height: auto; position: static; padding: 10px 15px; gap: 8px; border: 0; display: grid; grid-template-columns: 1fr auto auto; align-items: center; }
   .sidebar .workspace { grid-column: 1/-1; grid-row: 2; padding: 6px 10px; }

@@ -1,8 +1,9 @@
 import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, previewViewport, type Home} from './api'
+import {Drawer,useCompact} from './mobile'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
@@ -115,8 +116,9 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     setCollapsed(!collapsed)
   }
   const ideas = ['读书会报名应用','可筛选的费用清单','带优先级的待办看板']
-  return <div className={'dashboard' + (collapsed ? ' rail' : '')}>
-    <aside className="sidebar">
+  const compact = useCompact()
+  const [drawer,setDrawer] = useState(false)
+  const sidebar = <>
       <div className="brand-row"><Logo/><button className="icon-button sidebar-toggle" aria-label={collapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       <WorkspacePicker home={home}/>
       <nav aria-label="侧边导航">
@@ -139,9 +141,11 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       }}><Plus size={16}/></button>
       </div>{projects.slice(0,5).map(p => <a href={'/projects/'+p.id} key={p.id}>{p.title}</a>)}</div>
       <a className="sidebar-foot" aria-label="账户设置" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
-    </aside>
+  </>
+  return <div className={'dashboard' + (collapsed && !compact ? ' rail' : '')}>
+    {compact ? drawer && <Drawer onClose={()=>setDrawer(false)}>{sidebar}</Drawer> : <aside className="sidebar">{sidebar}</aside>}
     <main className="dashboard-body">
-      <div className="dash-top"><span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
+      <div className="dash-top">{compact && <button className="icon-button" aria-label="菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button>}<span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
       {(page === '首页' || starter) && <section className={'hero'+(page === '游戏' ? ' game-hero' : '')}>
         <div className="hero-content">
           <img className="team-portrait" src="/team.png" alt=""/>

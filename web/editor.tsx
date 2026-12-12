@@ -1,14 +1,24 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Terminal, Zap} from 'lucide-react'
-import {AgentMessage} from './agent-message'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, Sparkles, Zap} from 'lucide-react'
+import {Drawer,useCompact,useCompactToolbar} from './mobile'
+import {RunProgress} from './run-progress'
+import {DeliveryMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
 import {api, inProgress, previewViewport, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
 
 export function Editor({projectId,home}: {projectId: string; home?: Home}) {
+  const compact = useCompact()
+  const compactToolbar = useCompactToolbar()
+  const [drawer,setDrawer] = useState(false)
   const route = '/projects/' + projectId
   const [project, setProject] = useState<Project>()
   const [activities, setActivities] = useState<Record<string, Activity[]>>({})
+  const cursors = useRef(new Map<string,number>())
+  const completed = useRef(new Set<string>())
+  const [inspected,setInspected] = useState<string[]>([])
+  const [connections,setConnections] = useState<Record<string,string>>({})
+  const sequence = useRef(0)
   const [choice, setChoice] = useState<string>()
   const [requestedPanel, setPanel] = useState(location.hash === '#code' ? '代码' : '预览')
   const [chatHidden,setChatHidden] = useState(false)
@@ -42,29 +52,35 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const atBottom = useRef(true)
   const frame = useRef<HTMLIFrameElement>(null)
   const reload = useCallback(async () => {
+    const number = ++sequence.current
     const result = await api<Project>(route)
-    setProject(result)
+    if (number === sequence.current) setProject(result)
     return result
   }, [route])
   useEffect(() => { void reload().catch(e => setError(e.message)) }, [reload])
   const recent = project?.runs.find(r => r.state === 'running') ?? project?.runs[0]
   const watched = project?.runs.filter(run =>
-    inProgress(run) || run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
+    inspected.includes(run.id) || inProgress(run) || run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
   useEffect(() => {
     if (!watched) return
-    const sources = watched.split(',').map(id => {
-      const stream = new EventSource('/api' + route + '/runs/' + id + '/events')
+    let disposed = false
+    const sources = watched.split(',').filter(id=>!completed.current.has(id)).map(id => {
+      const stream = new EventSource('/api' + route + '/runs/' + id + '/events?after='+(cursors.current.get(id) ?? 0))
+      stream.onopen = () => {if (!disposed) setConnections(prev=>({...prev,[id]:''}))}
+      stream.onerror = () => {if (!disposed) setConnections(prev=>({...prev,[id]:stream.readyState === EventSource.CLOSED ? '事件连接已关闭，刷新可重新连接。' : '连接中断，正在从上次进度恢复…'}))}
       stream.onmessage = event => {
         const entry = JSON.parse(event.data) as Activity
+        if (disposed || entry.id <= (cursors.current.get(id) ?? 0)) return
+        cursors.current.set(id,entry.id)
         setActivities(prev => {
           const entries = prev[id] ?? []
-          return entries.some(item => item.id === entry.id) ? prev : {...prev, [id]: [...entries, entry]}
+          return {...prev, [id]: [...entries, entry]}
         })
       }
-      stream.addEventListener('complete', () => {stream.close(); void reload().catch(e => setError(e.message))})
+      stream.addEventListener('complete', () => {stream.close(); if (!disposed) {completed.current.add(id);void reload().catch(e => setError(e.message))}})
       return stream
     })
-    return () => sources.forEach(stream => stream.close())
+    return () => {disposed=true;sources.forEach(stream => stream.close())}
   }, [route, watched, reload])
   const running = !!project?.runs.some(inProgress)
   const events = activities[recent?.id ?? ''] ?? []
@@ -140,7 +156,6 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const canPublish = project.role === 'owner' && !project.archived
   const plan = project.plans[0]?.approved ? undefined : project.plans[0]
   const activeRuns = project.runs.filter(inProgress)
-  const currentRuns = activeRuns.length ? activeRuns : project.runs[0]?.race ? project.runs.filter(run => run.race === project.runs[0].race) : project.runs.slice(0,1)
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
   const queueAfter = activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
   const submit = () => {
@@ -150,10 +165,40 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const artifactTabs = <div className="tabs artifact-tabs">{[[Eye,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
     <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>
   const sendable = (!running || !!queueAfter) && !pending && !!prompt.trim()
+  const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
+  const conversationItems = [
+    ...project.messages.filter(m=>m.role !== 'plan').map(value=>({type:'message' as const,value,time:value.created,order:value.role === 'user' ? 0 : 2})),
+    ...project.runs.map(value=>{
+      const request = project.messages.find(m=>m.role === 'user' && m.text === value.prompt && Math.abs(m.created-value.created)<100)
+      return {type:'run' as const,value,time:request?.created ?? value.created,order:1}
+    })
+  ].sort((a,b)=>a.time-b.time || a.order-b.order)
+  const designActions = canEdit && panel === '预览' && version && version.id === project.draft && !running && <>
+              {([[MousePointer2,'element','选择元素'],[Type,'text','修改文本']] as const).map(([Icon,key,label]) =>
+                <button key={key} aria-label={label} title={label} aria-pressed={selecting === key} onClick={() => {
+                  const next = selecting === key ? '' : key
+                  setSelecting(next);sendFrame({type:'atoms:select',enabled:!!next,mode:next})
+                }}><Icon size={16}/>{compact && label}</button>)}
+              <button aria-label="主题" title="主题" onClick={() => {setThemesOpen(true);setSelecting('');sendFrame({type:'atoms:select',enabled:false})}}><Palette size={16}/>{compact && '主题'}</button>
+  </>
   const shareUrl = project.publicUrl ?? location.href.split('#')[0]
-  return <div className={'editor-shell' + (chatHidden ? ' chat-hidden' : '')}>
+  const previewTools = version && panel === '预览' && <div className="preview-toolbar">
+            <Popup label="预览设备" trigger={<>{device === '手机' ? <Smartphone size={15}/> : device === '平板' ? <Tablet size={15}/> : <Monitor size={15}/>}</>}>
+              {['桌面','平板','手机'].map(name => <button key={name} onClick={() => setDevice(name)} aria-pressed={name === device}>{name}预览</button>)}
+            </Popup>
+            <span className="divider"/>
+            <select aria-label="预览页面" value={nav} onChange={e => {setNav(e.target.value);sendFrame({type:'atoms:navigate',path:e.target.value})}}>
+              {(version.routes.some(item => item.path === '#/') ? version.routes : [{label:'首页',path:'#/'},...version.routes]).map(item => <option key={item.path} value={item.path}>{item.label}</option>)}
+              {nav !== '#/' && !version.routes.some(item => item.path === nav) && <option value={nav}>{nav}</option>}
+            </select>
+            <span className="heading-spacer"/>
+            <button className="icon-button" aria-label="刷新预览" title="刷新预览" onClick={() => {setFrameError('');setFrameKey(frameKey + 1)}}><RefreshCw size={15}/></button>
+            <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>
+          </div>
+  return <div className={'editor-shell mobile-view-'+(mobileSide === '产物' ? 'artifact' : 'chat') + (chatHidden ? ' chat-hidden' : '')}>
+    {compact && drawer && <Drawer onClose={()=>setDrawer(false)}><strong>项目工作区</strong><nav><a href="/">回到首页</a><a href="/my-projects">所有项目</a><a href="/resources">资源</a><a href="/settings">设置</a></nav></Drawer>}
     <header className="editor-head">
-      <div className="editor-title"><a className="icon-button" title="回到首页" href="/"><ArrowLeft size={16}/></a>
+      <div className="editor-title">{compact ? <button className="icon-button" aria-label="打开菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button> : <a className="icon-button" title="回到首页" href="/"><ArrowLeft size={16}/></a>}
         <Popup label="项目菜单" trigger={<><strong>{project.title}</strong><ChevronDown size={12}/></>}>
           {canEdit && <button onClick={() => setRenaming(true)}>重命名</button>}
           {canEdit && version && <button disabled={pending} onClick={() => void mutate<{id:string}>('/versions/'+version.id+'/clone',{},result => location.assign('/projects/'+result.id))}>克隆当前版本</button>}
@@ -170,35 +215,38 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
       <div className="editor-tools">{artifactTabs}
         {choice && <button className="quiet" onClick={() => setChoice(undefined)}>返回当前版</button>}
         {running && <button className="quiet follow" aria-pressed={following} onClick={() => {setFollowing(!following);setPanel('预览')}}>{following ? '正在跟随智能体' : '跟随智能体'}</button>}
-        {version && panel === '预览' && <div className="preview-toolbar">
-            <Popup label="预览设备" trigger={<>{device === '手机' ? <Smartphone size={15}/> : device === '平板' ? <Tablet size={15}/> : <Monitor size={15}/>}</>}>
-              {['桌面','平板','手机'].map(name => <button key={name} onClick={() => setDevice(name)} aria-pressed={name === device}>{name}预览</button>)}
-            </Popup>
-            <span className="divider"/>
-            <select aria-label="预览页面" value={nav} onChange={e => {setNav(e.target.value);sendFrame({type:'atoms:navigate',path:e.target.value})}}>
-              {(version.routes.some(item => item.path === '#/') ? version.routes : [{label:'首页',path:'#/'},...version.routes]).map(item => <option key={item.path} value={item.path}>{item.label}</option>)}
-              {nav !== '#/' && !version.routes.some(item => item.path === nav) && <option value={nav}>{nav}</option>}
-            </select>
-            <span className="heading-spacer"/>
-            <button className="icon-button" aria-label="刷新预览" title="刷新预览" onClick={() => {setFrameError('');setFrameKey(frameKey + 1)}}><RefreshCw size={15}/></button>
-            <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>
-          </div>}
+        {compactToolbar && !chatHidden && previewTools ? <Popup label="预览工具" trigger={<MoreHorizontal size={16}/>}>{previewTools}</Popup> : previewTools}
+
       </div>
-      <div className="editor-actions">
+      <div className="editor-actions">{compact && <button className="icon-button open-workspace" aria-label="打开工作区" onClick={()=>{setMobileSide('产物');setPanel('预览');setFollowing(false)}}><Play size={17}/></button>}
         <button className="quiet share" disabled={running || !version} onClick={() => {setSharing(true);setShareNote('')}}><Share2 size={14}/>分享</button>
         {canPublish && <button className="primary" disabled={running || !project.draft} onClick={() => setPublishOpen(true)}>{project.published ? '发布管理' : '发布'}</button>}
       </div>
     </header>
-    <div className="mobile-tabs tabs">{['对话','产物'].map(side => <button key={side} className={mobileSide === side ? 'selected' : ''} onClick={() => setMobileSide(side)}>{side}</button>)}</div>
     <div className={'editor-grid mobile-' + (mobileSide === '产物' ? 'artifact' : 'chat')}>
       <section className="conversation">
         <div className="conversation-scroll" ref={conversation} onScroll={e => {
           const el = e.currentTarget
           atBottom.current = el.scrollHeight-el.scrollTop-el.clientHeight < 60
         }}>
+          {project.messages[0] && <div className="chat-date"><time dateTime={new Date(project.messages[0].created).toISOString()}>{new Date(project.messages[0].created).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})}</time></div>}
           {project.messages.length === 0 && <p className="muted">描述你想如何修改这个应用。</p>}
-          {project.messages.filter(message => message.role !== 'plan').map(message =>
-            <div key={message.id} className={'message ' + message.role}><small>{message.role === 'user' ? '你' : 'Forma'}</small>{message.role === 'user' ? <p>{message.text}</p> : <AgentMessage text={message.text}/>}</div>)}
+          {conversationItems.map(item => {
+            if (item.type === 'message') {
+              const message = item.value
+              return <div key={'message-'+message.id} className={'message '+message.role}>{message.role === 'user' ? <p>{message.text}</p> : <><small className="agent-byline"><Sparkles size={13}/>Forma</small><DeliveryMessage text={message.text}/></>}</div>
+            }
+            const run = item.value
+            return <RunProgress key={run.id} run={run} events={activities[run.id] ?? []} deliveries={deliveries} connection={connections[run.id]} onInspect={() => setInspected(prev=>prev.includes(run.id) ? prev : [...prev,run.id])} actions={<>
+            {inProgress(run) && activeRuns.length > 1 ? <button className="quiet" disabled={!canEdit} onClick={() => void mutate('/runs/' + run.id + '/cancel', {})}><Square size={13}/>取消</button>
+              : ['failed','cancelled'].includes(run.state) && <button className="quiet" disabled={!canEdit || running || pending} onClick={() => void mutate('/runs/' + run.id + '/retry', {})}><RefreshCw size={14}/>重试</button>}
+            {run.race && run.result && <div className="candidate-actions">
+              <button className="quiet" onClick={() => {setChoice(run.result!);setPanel('预览');setMobileSide('产物')}}>查看候选</button>
+              {project.versions.find(item => item.id === run.result)?.parent === project.draft &&
+                <button className="primary" disabled={!canEdit || pending} onClick={() => void mutate('/race/select',{version:run.result}, () => setChoice(undefined))}>选用候选 {run.lane}</button>}
+            </div>}
+            </>}/>
+          })}
           {plan && <div className="plan-card"><strong>构建方案</strong>
             <textarea aria-label="修订计划" readOnly={!canEdit} value={planEdit?.id === plan.id ? planEdit.text : plan.text}
               onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>
@@ -207,39 +255,21 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
             <button className="primary" disabled={!canEdit || running || pending} onClick={() => void mutate('/plans/' + plan.id + '/approve', {
               text: planEdit?.id === plan.id ? planEdit.text : plan.text
             })}>批准并构建</button></div>}
-          {currentRuns.map(run => <details open={['failed','cancelled'].includes(run.state) || !!run.race || undefined} key={run.id} className="activity">
-            <summary><Terminal size={15}/>{run.lane ? '候选 ' + run.lane : run.kind === 'plan' ? '规划过程' : '构建过程'} <span>{({running:'运行中', queued:'排队中', succeeded:'成功', failed:'失败', cancelled:'已取消'} as Record<string,string>)[run.state]}</span></summary>
-            <ol>{activities[run.id]?.filter(event => event.kind !== 'source').map(event => <li key={event.id}>{describeActivity(event.text)}</li>)}</ol>
-            {run.error && <p className="error">{run.error}</p>}
-            {inProgress(run) ? <button className="quiet" disabled={!canEdit} onClick={() => void mutate('/runs/' + run.id + '/cancel', {})}><Square size={13}/>取消</button>
-              : ['failed','cancelled'].includes(run.state) && <button className="quiet" disabled={!canEdit || running || pending} onClick={() => void mutate('/runs/' + run.id + '/retry', {})}><RefreshCw size={14}/>重试</button>}
-            {run.race && run.result && <div className="candidate-actions">
-              <button className="quiet" onClick={() => {setChoice(run.result!);setPanel('预览');setMobileSide('产物')}}>查看候选</button>
-              {project.versions.find(item => item.id === run.result)?.parent === project.draft &&
-                <button className="primary" disabled={!canEdit || pending} onClick={() => void mutate('/race/select',{version:run.result}, () => setChoice(undefined))}>选用候选 {run.lane}</button>}
-            </div>}
-          </details>)}
-          {running && <div className="agent-status" role="status"><span className="activity-dot"/>{describeActivity(events.filter(e => e.kind !== 'source').at(-1)?.text ?? '正在排队')}</div>}
-          {!running && version && <button className="result-version" onClick={() => choosePanel('预览')}><strong>版本 {project.versions.length-project.versions.indexOf(version)}</strong><span>{version.label}</span></button>}
+          {!running && version && <button className="result-version" onClick={() => choosePanel('预览')}><Layers size={17}/><span><strong>版本 {project.versions.length-project.versions.indexOf(version)}</strong><small>{version.label}</small></span><ChevronRight size={15}/></button>}
         </div>
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();if (sendable) submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
           <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>
           <div className="compose-actions"><ModePicker mode={mode} onChange={setMode} race={project.canRace}/><span className="heading-spacer"/>
-            <button className="send" aria-label={queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button></div>
+            {activeRuns.length === 1 && !prompt.trim() ? <button type="button" className="stop-run" aria-label="停止任务" title="停止任务" disabled={pending} onClick={()=>void mutate('/runs/'+activeRuns[0].id+'/cancel',{})}><Square size={12} fill="currentColor"/></button> :
+            <button className="send" aria-label={queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button>}</div>
         </form>}
         {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
       </section>
       <section className="artifact-panel">
         {panel === '预览' && (version ? <>
           <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '')} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true,mode:selecting})}/>
-            {canEdit && version.id === project.draft && !running && <div className="design-tools" role="toolbar" aria-label="设计工具">
-              {([[MousePointer2,'element','选择元素'],[Type,'text','修改文本']] as const).map(([Icon,key,label]) =>
-                <button key={key} aria-label={label} title={label} aria-pressed={selecting === key} onClick={() => {
-                  const next = selecting === key ? '' : key
-                  setSelecting(next);sendFrame({type:'atoms:select',enabled:!!next,mode:next})
-                }}><Icon size={16}/></button>)}
-              <button aria-label="主题" title="主题" onClick={() => {setThemesOpen(true);setSelecting('');sendFrame({type:'atoms:select',enabled:false})}}><Palette size={16}/></button>
+            {!compact && designActions && <div className="design-tools" role="toolbar" aria-label="设计工具">{designActions}
               {selecting && <span>{selecting === 'text' ? '点击要修改的文本' : '点击要修改的元素'}</span>}
             </div>}
           </div>
@@ -261,6 +291,18 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
             <table><thead><tr><th>环境</th><th>集合</th><th>内容</th></tr></thead><tbody>{records.map(record => <tr key={record.id}><td>{record.environment === 'live' ? '线上' : '预览'}</td><td>{record.collection}</td><td>{Object.entries(record.value).map(([key,value]) => key + ' = ' + value).join(' · ')}</td></tr>)}</tbody></table>}</div>}
       </section>
     </div>
+    {compact && mobileSide === '产物' && <nav className="mobile-workbar" aria-label="工作区操作">
+      <button className="quiet" onClick={()=>setMobileSide('对话')}><ArrowLeft size={15}/>返回对话</button>
+      <span className="heading-spacer"/>
+      <Popup label="工作区视图" align="end" trigger={<MoreHorizontal size={17}/>}>
+        {['预览','代码','历史',...(project.role==='owner'?['数据']:[])].map(name=><button key={name} onClick={()=>choosePanel(name)}>{name}</button>)}
+        {designActions}
+        {canPublish && <button disabled={running || !project.draft} onClick={()=>setPublishOpen(true)}>发布</button>}
+      </Popup>
+      <button className="icon-button" aria-label="刷新工作区预览" disabled={!version} onClick={()=>{choosePanel('预览');setFrameKey(k=>k+1)}}><RefreshCw size={16}/></button>
+      {version && <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>}
+      <button className="icon-button" aria-label="分享项目" title="分享项目" disabled={running || !version} onClick={()=>{setSharing(true);setShareNote('')}}><Share2 size={16}/></button>
+    </nav>}
     {renaming && <div className="dialog-backdrop"><form className="dialog" role="dialog" aria-modal="true" aria-label="重命名项目" onSubmit={event => {
       event.preventDefault()
       void mutate('/rename',{title:new FormData(event.currentTarget).get('title')},() => setRenaming(false))
@@ -294,12 +336,6 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
         <button className="primary" disabled={pending || project.draft === project.published} onClick={() => void mutate('/publish',{})}>{project.published ? '更新线上版本' : '确认发布'}</button></div>
     </section></div>}
   </div>
-}
-
-function describeActivity(text:string) {
-  const [tool,...args] = text.split(' ')
-  const names:Record<string,string> = {list_files:'浏览项目文件',read_file:'读取文件',write_file:'写入文件',build_app:'检查构建'}
-  return names[tool] ? [names[tool],...args].join(' ') : text
 }
 
 const themes = [

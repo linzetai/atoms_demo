@@ -78,7 +78,7 @@ test('手机首页可打开、预览并克隆示例', async ({page}) => {
   await example.getByRole('link',{name:'活动详情',exact:true}).click()
   await expect(example.getByLabel('姓名')).toBeVisible()
   await page.getByRole('button',{name:'克隆为项目'}).click()
-  await page.getByRole('button',{name:'产物',exact:true}).click()
+  await page.getByRole('button',{name:'打开工作区',exact:true}).click()
   await expect(page.frameLocator('iframe[title="应用预览"]').getByRole('heading',{name:'城市读书会'})).toBeVisible()
 })
 
