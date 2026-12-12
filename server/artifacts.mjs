@@ -64,6 +64,7 @@ const bridge = `
   if (!meta.preview || parent === window) return;
   const send = (type, data) => parent.postMessage({type, ...data}, meta.platform);
   let selecting = false;
+  let textOnly = false;
   const indicator = document.createElement('style');
   indicator.textContent = 'html.atoms-select :hover {outline:2px solid #4267ff!important;cursor:crosshair!important}';
   document.head.append(indicator);
@@ -82,6 +83,7 @@ const bridge = `
     if (event.source !== parent || event.origin !== meta.platform) return;
     if (event.data?.type === 'atoms:select') {
       selecting = event.data.enabled === true;
+      textOnly = event.data.mode === 'text';
       document.documentElement.classList.toggle('atoms-select', selecting);
     }
     if (event.data?.type === 'atoms:navigate' && /^#\\/[\\w/-]*$/.test(event.data.path)) location.hash = event.data.path;
@@ -90,10 +92,15 @@ const bridge = `
     if (!selecting || !(event.target instanceof Element)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    const node = event.target.closest('button,a,input,label,[id],[data-atom-id]') || event.target;
+    const node = textOnly ? event.target : event.target.closest('button,a,input,label,[data-atom-id]') || event.target;
+    if (textOnly && !node.textContent.trim()) return;
     const tag = node.tagName.toLowerCase();
-    const selector = node.id ? '#' + CSS.escape(node.id) :
-      tag + ':nth-child(' + (Array.from(node.parentElement?.children || []).indexOf(node) + 1) + ')';
+    const parts = [];
+    for (let el = node; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.id) {parts.unshift('#' + CSS.escape(el.id)); break;}
+      parts.unshift(el.tagName.toLowerCase() + ':nth-child(' + (Array.from(el.parentElement.children).indexOf(el) + 1) + ')');
+    }
+    const selector = parts.join(' > ');
     send('atoms:element', {path:location.hash || '#/', selector, tag, text:node.textContent.trim().slice(0,160)});
     selecting = false;
     document.documentElement.classList.remove('atoms-select');

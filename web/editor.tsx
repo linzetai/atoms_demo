@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Eye, Share2, Search, Square, Terminal, Zap} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Terminal, Zap} from 'lucide-react'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
 import {api, inProgress, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
 
-export function Editor({projectId}: {projectId: string; home?: Home}) {
+export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const route = '/projects/' + projectId
   const [project, setProject] = useState<Project>()
   const [activities, setActivities] = useState<Record<string, Activity[]>>({})
@@ -17,7 +17,10 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
   const [shareNote,setShareNote] = useState('')
   const [mobileSide, setMobileSide] = useState('对话')
   const [device, setDevice] = useState('桌面')
-  const [selecting, setSelecting] = useState(false)
+  const [selecting, setSelecting] = useState<''|'element'|'text'>('')
+  const [textEdit,setTextEdit] = useState<{target:Selection;value:string}>()
+  const [themesOpen,setThemesOpen] = useState(false)
+  const [themeQuery,setThemeQuery] = useState('')
   const [selection, setSelection] = useState<Selection>()
   const [nav, setNav] = useState('#/')
   const [frameKey, setFrameKey] = useState(0)
@@ -105,15 +108,20 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
       if (data?.type === 'atoms:route' && typeof data.path === 'string') setNav(data.path)
       if (data?.type === 'atoms:error' && typeof data.text === 'string') setFrameError(data.text)
       if (data?.type === 'atoms:element' && typeof data.selector === 'string' && typeof data.text === 'string') {
-        setSelection({selector:data.selector.slice(0,180), path:String(data.path).slice(0,120), tag:String(data.tag).slice(0,32), text:data.text.slice(0,160)})
-        setSelecting(false)
-        setMobileSide('对话')
-        document.getElementById('iteration')?.focus()
+        if (!selecting || project?.role === 'viewer' || project?.archived) return
+        const target = {selector:data.selector.slice(0,320),path:String(data.path).slice(0,120),tag:String(data.tag).slice(0,32),text:data.text.slice(0,160)}
+        setSelecting('')
+        if (selecting === 'text') setTextEdit({target,value:target.text})
+        else {
+          setSelection(target)
+          setMobileSide('对话')
+          document.getElementById('iteration')?.focus()
+        }
       }
     }
     addEventListener('message', receive)
     return () => removeEventListener('message', receive)
-  }, [])
+  }, [selecting,project?.role,project?.archived])
   const sendFrame = (data: object) => frame.current?.contentWindow?.postMessage(data, '*')
   const mutate = async<T,>(path: string, data: object, done?: (result: T) => void) => {
     setPending(true)
@@ -168,9 +176,6 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
               {nav !== '#/' && !version.routes.some(item => item.path === nav) && <option value={nav}>{nav}</option>}
             </select>
             <span className="heading-spacer"/>
-            <button className={'quiet ' + (selecting ? 'active' : '')} aria-pressed={selecting} onClick={() => {
-              setSelecting(!selecting);sendFrame({type:'atoms:select',enabled:!selecting})
-            }}><MousePointer2 size={15}/>选择元素</button>
             <button className="icon-button" aria-label="刷新预览" title="刷新预览" onClick={() => {setFrameError('');setFrameKey(frameKey + 1)}}><RefreshCw size={15}/></button>
             <a className="icon-button" aria-label="独立打开预览" title="独立打开预览" href={version.previewUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={17}/></a>
           </div>}
@@ -223,7 +228,17 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
       </section>
       <section className="artifact-panel">
         {panel === '预览' && (version ? <>
-          <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '')} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true})}/></div>
+          <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '')} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true,mode:selecting})}/>
+            {canEdit && version.id === project.draft && !running && <div className="design-tools" role="toolbar" aria-label="设计工具">
+              {([[MousePointer2,'element','选择元素'],[Type,'text','修改文本']] as const).map(([Icon,key,label]) =>
+                <button key={key} aria-label={label} title={label} aria-pressed={selecting === key} onClick={() => {
+                  const next = selecting === key ? '' : key
+                  setSelecting(next);sendFrame({type:'atoms:select',enabled:!!next,mode:next})
+                }}><Icon size={16}/></button>)}
+              <button aria-label="主题" title="主题" onClick={() => {setThemesOpen(true);setSelecting('');sendFrame({type:'atoms:select',enabled:false})}}><Palette size={16}/></button>
+              {selecting && <span>{selecting === 'text' ? '点击要修改的文本' : '点击要修改的元素'}</span>}
+            </div>}
+          </div>
           {frameError && <p className="error">预览错误 · {frameError}</p>}
         </> : <div className={'preview-empty' + (running ? ' building' : '')}><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '智能体正在工作' : '预览区'}</h2><p>第一个可运行版本会出现在这里。</p></div>)}
         {panel === '代码' && <div className="code-panel">{liveCode ? <><div className="file-list"><strong>正在写入</strong><span>{liveSource.text.split('\n',1)[0]}</span></div><div className="source-code"><pre>{liveSource.text.slice(liveSource.text.indexOf('\n')+1)}</pre></div></> : version ?
@@ -242,8 +257,23 @@ export function Editor({projectId}: {projectId: string; home?: Home}) {
             <table><thead><tr><th>环境</th><th>集合</th><th>内容</th></tr></thead><tbody>{records.map(record => <tr key={record.id}><td>{record.environment === 'live' ? '线上' : '预览'}</td><td>{record.collection}</td><td>{Object.entries(record.value).map(([key,value]) => key + ' = ' + value).join(' · ')}</td></tr>)}</tbody></table>}</div>}
       </section>
     </div>
+    {textEdit && <div className="dialog-backdrop"><form className="dialog" role="dialog" aria-modal="true" aria-label="修改文本" onSubmit={e => {
+      e.preventDefault()
+      if (!textEdit.value.trim() || textEdit.value === textEdit.target.text) return
+      const message = '在页面 '+textEdit.target.path+' 中，将 '+textEdit.target.selector+' 的文字从「'+textEdit.target.text+'」改为「'+textEdit.value+'」，保留其余内容。'
+      void mutate('/runs',{mode:'build',prompt:message}, () => {setTextEdit(undefined);setSelection(undefined);setPanel('预览');setFollowing(true)})
+    }}><h2>修改文本</h2><label>新文本<textarea autoFocus required maxLength={1500} value={textEdit.value} onChange={e => setTextEdit({...textEdit,value:e.target.value})}/></label>
+      <div className="dialog-actions"><button type="button" className="quiet" onClick={() => setTextEdit(undefined)}>取消</button>
+      <button className="primary" disabled={pending || !textEdit.value.trim() || textEdit.value === textEdit.target.text}>生成新版本 · {project.credits.costs.build} 积分</button></div>{error && <p className="error" role="alert">{error}</p>}</form></div>}
+    {themesOpen && <div className="dialog-backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="主题"><h2>主题</h2>
+      <input aria-label="搜索主题" placeholder="搜索主题" value={themeQuery} onChange={e => setThemeQuery(e.target.value)}/>
+      <div className="theme-library">{themes.filter(item => item.name.includes(themeQuery.trim())).map(item => <button key={item.name} onClick={() => {
+        setSelection(undefined);setPrompt('将应用主题改为「'+item.name+'」。背景色 '+item.bg+'，文字色 '+item.ink+'，强调色 '+item.accent+'。保留布局和现有功能。')
+        setMode('build');setThemesOpen(false);setMobileSide('对话');setChatHidden(false)
+      }}><span style={{background:item.bg,color:item.ink}}>Aa <i style={{background:item.accent}}/></span>{item.name}</button>)}</div>
+      <div className="dialog-actions"><button className="quiet" onClick={() => setThemesOpen(false)}>关闭</button></div></section></div>}
     {sharing && <div className="dialog-backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="分享项目"><h2>分享项目</h2>
-      <p>{project.publicUrl ? '任何获得此链接的人都可以打开线上应用。' : '工作区成员可用此链接打开项目。发布后可分享给访客。'}</p>
+      <p>{project.publicUrl ? '任何获得此链接的人都可以打开线上应用。' : home?.workspace ? '工作区成员可用此链接打开项目。发布后可分享给访客。' : '项目链接可在当前访客浏览器打开。发布后可分享给其他人。'}</p>
       <input aria-label="分享链接" readOnly value={shareUrl} onFocus={e => e.target.select()}/>
       <div className="dialog-actions"><button className="quiet" onClick={() => setSharing(false)}>关闭</button><button className="primary" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => setShareNote('链接已复制')).catch(() => setShareNote('请选中链接后复制'))}>复制链接</button></div>{shareNote && <p role="status">{shareNote}</p>}
     </section></div>}
@@ -261,3 +291,9 @@ function describeActivity(text:string) {
   const names:Record<string,string> = {list_files:'浏览项目文件',read_file:'读取文件',write_file:'写入文件',build_app:'检查构建'}
   return names[tool] ? [names[tool],...args].join(' ') : text
 }
+
+const themes = [
+  {name:'清透蓝',bg:'#f7f9ff',ink:'#17213c',accent:'#4267ff'},
+  {name:'墨绿纸页',bg:'#f7f4e9',ink:'#182f27',accent:'#22705a'},
+  {name:'午夜紫',bg:'#181822',ink:'#eeeeff',accent:'#b79bff'}
+]

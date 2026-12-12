@@ -123,3 +123,26 @@ test('工作区邀请、只读访问和成员移除', async ({page,browser}) => 
     await expect(viewer.getByRole('heading',{name:'项目不存在'})).toBeVisible()
   } finally {await context.close()}
 })
+
+test('画布主题写入修改需求，直接选择文字可生成新版',async ({page},testInfo) => {
+  await page.goto('/')
+  const origin = new URL(testInfo.project.use.baseURL).origin
+  const response = await page.request.post('/api/projects',{data:{prompt:'做一个城市读书会'},headers:{origin}})
+  expect(response.ok()).toBe(true)
+  await page.goto('/projects/'+(await response.json()).id)
+  const preview = page.frameLocator('iframe[title="应用预览"]')
+  await expect(preview.getByRole('heading',{name:'城市读书会'})).toBeVisible()
+  await page.getByRole('toolbar',{name:'设计工具'}).getByRole('button',{name:'主题'}).click()
+  await page.getByLabel('搜索主题').fill('墨绿')
+  await page.getByRole('button',{name:/墨绿纸页/}).click()
+  await expect(page.getByLabel('修改需求')).toHaveValue(/#22705a/)
+  await page.getByLabel('预览页面').selectOption('#/event')
+  await page.getByRole('button',{name:'修改文本'}).click()
+  await preview.getByRole('button',{name:'立即报名'}).click()
+  await expect(page.getByLabel('新文本')).toHaveValue('立即报名')
+  await page.getByLabel('新文本').fill('预留席位')
+  await page.getByRole('button',{name:/生成新版本/}).click()
+  await expect(page.getByText('V2',{exact:true})).toBeVisible()
+  await page.getByLabel('预览页面').selectOption('#/event')
+  await expect(preview.getByRole('button',{name:'预留席位'})).toBeVisible()
+})
