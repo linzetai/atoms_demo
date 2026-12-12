@@ -1,7 +1,8 @@
 import {applyTheme} from './theme'
 import {useEffect,useState, type FormEvent} from 'react'
 import {ChartNoAxesColumn,ChevronLeft,CircleUserRound,Cloud,CreditCard,Database,Gem,Heart,Plug,SlidersHorizontal,Users} from 'lucide-react'
-import {AccountDetails,AccountRow,StorageDetails} from './account-details'
+import {AccountDetails,AccountRow} from './account-details'
+import {Billing,CloudSettings,Connectors,StorageDetails} from './settings-usage'
 import {useCompact} from './mobile'
 import {CreditSettings} from './credits'
 import {WorkspacePicker,WorkspaceSettings} from './workspaces'
@@ -36,8 +37,7 @@ export function Settings({home}: {home?: Home}) {
   }
   function auth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-        const data = {...Object.fromEntries(form),show_balance:Number(form.has('show_balance'))}
+    const data=Object.fromEntries(new FormData(event.currentTarget))
     void perform(async () => {
       const result = await api<{recovery?: string}>('/session/' + mode, data)
       if (result.recovery) setRecovery(result.recovery)
@@ -48,13 +48,15 @@ export function Settings({home}: {home?: Home}) {
   const index=compact && !!account && !recovery && (!hash || hash==='menu')
   const titles:Record<string,[string,string]>={
     account:['你的账户','管理你的个人资料并个性化你的账户体验'],
-    preferences:['偏好设置','管理你的默认账户偏好和行为设置'],
-    workspace:['工作区设置','管理当前工作区的名称和协作设置'],
-    members:['成员','查看工作区成员和邀请'],
-    credits:['构建积分','查看你的套餐、积分余额和用量'],
+    preferences:['账户偏好设置','管理你的默认账户偏好和行为设置'],
+    workspace:['工作区设置','工作区让你可以实时协作处理项目'],
+    members:['成员','邀请他人加入工作区，协作处理项目。'],
+    connectors:['连接器','选择要连接的连接器提供方'],
+    cloud:['云与AI','管理你的账户余额、充值和工作区使用量'],
+    credits:['构建积分','管理用于构建和修改应用的积分。'],
     redeem:['兑换','使用兑换码领取套餐权益'],
-    billing:['账单','查看当前套餐及有效期'],
-    storage:['磁盘空间','当前工作区的源文件和构建产物占用的空间']
+    billing:['账单','管理订阅套餐和账单'],
+    storage:['磁盘空间','查看存储使用情况并管理项目的磁盘空间']
   }
   const title=titles[section] ?? (section.startsWith('invite=') ? ['工作区邀请',''] : titles.account)
   const link=(hash:string,label:string,Icon:typeof Gem)=><a href={'#'+hash} aria-current={section===hash?'page':undefined}><Icon/>{label}</a>
@@ -64,23 +66,25 @@ export function Settings({home}: {home?: Home}) {
     <h1>{compact && !index && account ? title[0] : '设置'}</h1></div>{account && picker}
     {!recovery && home && <nav className="settings-tabs" aria-label="设置导航">
       {account && <><small>工作区</small>{link('workspace','工作区设置',SlidersHorizontal)}{link('members','成员',Users)}
-        <button disabled title="尚未接入第三方服务"><Plug/>连接器</button></>}
+        {link('connectors','连接器',Plug)}</>}
       <small>账户</small>{link('account',account?'你的账户':'账户',CircleUserRound)}
       {account && link('preferences','偏好设置',Heart)}
       <div className="usage-label"><ChartNoAxesColumn/>用量</div>
-      {link('credits','构建积分',Gem)}{account && <><button disabled title="尚未提供独立云服务"><Cloud/>云与AI</button>{link('billing','账单',CreditCard)}{link('storage','磁盘空间',Database)}</>}
-    </nav>}</aside><div className="settings-content"><div className="settings-inner">
+      {link('credits','构建积分',Gem)}{account && <>{link('cloud','云与AI',Cloud)}{link('billing','账单',CreditCard)}{link('storage','磁盘空间',Database)}</>}
+    </nav>}</aside><div className="settings-content"><div className={'settings-inner'+(['members','connectors','cloud','credits','billing','storage'].includes(section)?' settings-wide':'')}>
     {account && !recovery && <header className="settings-heading"><h2>{title[0]}</h2><p>{title[1]}</p></header>}
     {recovery ? <section className="settings-panel">
       <h2>保存恢复码</h2>
       <p>邮箱和恢复码可用于重置密码。请将恢复码保存在安全的地方。</p>
       <output className="recovery-code">{recovery}</output>
       <a className="primary" href={returnTo}>继续</a>
-    </section> : home && (section === 'credits' || section === 'redeem') ? <CreditSettings credits={home.credits} account={!!account} redeem={section==='redeem'}/>
+    </section> : home && (section === 'credits' || section === 'redeem') ? <CreditSettings credits={home.accountCredits ?? home.credits} account={!!account} redeem={section==='redeem'}/>
       : account && (section === 'workspace' || section === 'members' || section.startsWith('invite=')) ?
-        <WorkspaceSettings membersOnly={section==='members'} workspace={home?.workspace} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>
+        <WorkspaceSettings key={section} account={account} membersOnly={section==='members'} workspace={home!.workspace!} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>
       : account && section==='storage' ? <StorageDetails/>
-      : account && section==='billing' && home ? <section className="settings-panel"><h2>当前套餐</h2><p>{home.credits.plan==='pro'?'Pro':'Free'}</p><p>{home.credits.expires?'有效期至 '+new Date(home.credits.expires).toLocaleDateString('zh-CN'):'免费套餐'}</p><a href="#credits">查看构建积分</a></section>
+      : account && section==='billing' && home ? <Billing credits={home.accountCredits ?? home.credits}/>
+      : account && section==='connectors' ? <Connectors/>
+      : account && section==='cloud' ? <CloudSettings/>
       : account ? <>
       {section !== 'preferences' ? <AccountDetails account={account} onSave={async data=>{
         const saved=await api<NonNullable<Home['account']>>('/account',data);setAccount(saved)
@@ -96,9 +100,14 @@ export function Settings({home}: {home?: Home}) {
           setNote('设置已保存')
         })
       }}>
+        <AccountRow title="默认模型" hint="生成项目时使用的 AI 模型"><span>自动 · {home?.model}</span></AccountRow>
+        <AccountRow title="权限" hint="新项目仅工作区成员可见，发布后可通过链接访问"><span>工作区</span></AccountRow>
+        <AccountRow title="积分余额提醒" hint="显示剩余积分"><input className="preference-switch" role="switch" aria-label="显示剩余积分" type="checkbox" name="show_balance" defaultChecked={!!account.show_balance}/></AccountRow>
+        <AccountRow title="生成完成提示音" hint="生成完成时播放提示音"><div className="sound-choices">{[['first','仅适用于首次构建'],['all','适用于每次构建'],['off','关闭']].map(([value,label])=><label key={value}><input type="radio" name="completion_sound" value={value} defaultChecked={account.completion_sound===value}/>{label}</label>)}</div></AccountRow>
+        <AccountRow title="外部通知" hint="域名状态邮件提醒尚未接入"><input aria-label="外部通知" type="checkbox" role="switch" className="preference-switch" disabled/></AccountRow>
+        <AccountRow title="应用标识" hint="生成的应用默认不附加平台徽章"><span>已隐藏</span></AccountRow>
         <AccountRow title="外观" hint="选择界面的配色"><select aria-label="主题" name="theme" defaultValue={account.theme}><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></AccountRow>
         <AccountRow title="默认构建模式" hint="选择新项目开始时使用的模式"><select aria-label="默认构建模式" name="mode" defaultValue={account.mode}><option value="build">构建</option><option value="plan">计划</option></select></AccountRow>
-        <AccountRow title="积分余额提醒" hint="显示剩余积分"><input className="preference-switch" role="switch" aria-label="显示剩余积分" type="checkbox" name="show_balance" defaultChecked={!!account.show_balance}/></AccountRow>
         <button className="primary" disabled={pending}>保存设置</button>
       </form>}
       {section !== 'preferences' && claimable > 0 && <section className="settings-panel"><h2>认领本浏览器的项目</h2>

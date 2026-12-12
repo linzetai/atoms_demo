@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react'
 import {api,type Credits} from './api'
+import {CreditReport} from './credit-report'
 
 const state = {reserved:'预留',charged:'已扣除',released:'已释放'}
 const names = {guest:'访客试用',free:'Free',pro:'Pro'}
@@ -26,7 +27,8 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
     {label:'成员',value:actor,set:setActor,options:new Map(usage.map(u => [u.actor,u.actor_name]))}
   ]
   return <>
-    <section className="settings-panel">
+    {account && !redeem && <CreditReport/>}
+    {(!account || redeem) && <section className="settings-panel">
       <h2>{redeem ? '兑换' : '套餐与积分'}</h2>
       <p><strong>{names[credits.plan]}</strong> · 可用 {credits.available} 分{credits.reserved > 0 && ` · 预留 ${credits.reserved} 分`}</p>
       {credits.expires && <p>Pro 剩余 {credits.pro} 分 · {new Date(credits.expires).toLocaleString('zh-CN')} 到期</p>}
@@ -45,11 +47,10 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
         <button className="primary" disabled={pending}>兑换 Pro</button></form>
         : <a className="primary" href="/settings">登录或注册</a>}
       {error && <p className="error" role="alert">{error}</p>}
-    </section>
-    {account && !redeem && <section className="settings-panel">
-      <h2>积分流水</h2>
+    </section>}
+    {account && !redeem && <><details className="settings-panel credit-ledger"><summary>积分流水</summary>
       <div className="settings-actions">{selectors.map(filter => <label key={filter.label}>{filter.label}
-        <select value={filter.value} onChange={e => filter.set(e.target.value)}>
+        <select aria-label={filter.label} value={filter.value} onChange={e => filter.set(e.target.value)}>
           <option value="">全部</option>{[...filter.options].filter(([id]) => id).map(([id,label]) =>
             <option key={id} value={id!}>{label}</option>)}
         </select></label>)}</div>
@@ -57,6 +58,6 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
         <tbody>{filtered.map(item => <tr key={item.id}><td>{new Date(item.created).toLocaleDateString('zh-CN')}</td><td>{item.project_name}</td><td>{item.actor_name}</td>
           <td>{actions[item.kind]}</td><td>{item.amount}</td><td>{state[item.state]}</td></tr>)}</tbody></table></div>
         : <p>这里会显示你支付的积分用量。</p>}
-    </section>}
+    </details><a className="quiet" href="#billing">查看套餐与账单</a></>}
   </>
 }

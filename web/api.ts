@@ -1,6 +1,6 @@
 export type Credits = {plan:'guest'|'free'|'pro'; available:number; free:number; pro:number; reserved:number; expires:number|null;
   costs:{plan:number;revise:number;build:number;race:number};allowances:{guest:number;free:number;pro:number}}
-export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number}
+export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number;description?:string;avatar?:string|null}
 export type Run = {id: string; created:number; prompt:string; paused:number; input_message:number|null; kind: 'build' | 'plan'; after_run:string|null; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
 export type Activity = {id: number; created:number; kind: string; text: string}
 export type Version = {id: string; parent: string | null; label: string; previewUrl: string; privateData:boolean; ticket:string; race: string | null; routes: {label: string; path: string}[]}
@@ -11,7 +11,7 @@ export type Project = ProjectSummary & {
   plans: {id: string; text: string; approved: string | null}[];
 }
 type Example = {id:string; saved:boolean;label:string;category:string;description:string;url:string}
-export type Home = {folders:{id:string;name:string}[];credits:Credits;account: {id:string; email:string; display:string; avatar:string|null; public_profile:number; show_balance:number; theme:string; mode:'build'|'plan'} | null; workspace: Workspace | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; examples:Example[]; example:Example}
+export type Home = {accountCredits?:Credits;folders:{id:string;name:string}[];credits:Credits;account: {id:string; email:string; display:string; avatar:string|null; public_profile:number; show_balance:number; completion_sound:'first'|'all'|'off'; theme:string; mode:'build'|'plan'} | null; workspace: Workspace | null; claimable:number; projects: ProjectSummary[]; mode: 'fixture' | 'live' | 'browse'; model: string; race: boolean; examples:Example[]; example:Example}
 export type Selection = {path: string; selector: string; tag: string; text: string}
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'

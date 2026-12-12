@@ -122,3 +122,88 @@
 .preference-switch:checked:before {left:17px}
 .account-identity strong {line-height:20px}
 .account-identity small {line-height:18px;margin-top:0}
+.settings-inner.settings-wide {max-width:1012px}
+.settings-panel h3,.usage-toolbar h3 {font-size:16px;line-height:24px;margin:0;font-weight:600}
+.settings-panel h3 small {display:inline;font-weight:400}
+.settings-panel h3 svg {vertical-align:middle}
+.workspace-details .row-control {width:min(360px,52%);text-align:right}
+.workspace-details .avatar-upload {width:fit-content;margin-left:auto}
+.workspace-details .account-avatar {width:48px;height:48px;border-radius:12px}
+.workspace-details .row-control small {margin-top:6px}
+.workspace-details textarea {width:100%;min-height:86px;padding:10px;font:inherit;color:inherit;background:var(--canvas);border:1px solid var(--line);border-radius:8px;resize:vertical}
+.workspace-save,.usage-toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workspace-save {justify-content:flex-end}
+.workspace-create {margin:24px 0}
+.workspace-create form {margin:16px 0}
+.workspace-create summary,details summary {cursor:pointer}
+.workspace .avatar img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.settings-table-scroll {max-width:100%;overflow:auto}
+.settings-table-scroll table {border-collapse:collapse;width:100%;font-size:14px;text-align:left}
+.settings-table-scroll :is(th,td) {padding:10px 12px;border-bottom:1px solid var(--line)}
+.settings-table-scroll th {white-space:nowrap;background:var(--sidebar);font-weight:500}
+.settings-table-scroll td {overflow-wrap:anywhere}
+.settings-table-scroll td a {white-space:nowrap;text-decoration:underline}
+.settings-wide .settings-panel {min-width:0}
+.usage-toolbar {margin-bottom:16px}
+.usage-toolbar h3 {margin-right:auto}
+.usage-toolbar :is(select,input),.credit-report .settings-panel>input {min-width:0;max-width:100%;height:36px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--canvas);padding:0 12px}
+.provider-list {display:block;padding:24px}
+.provider-list article {display:flex;align-items:center;gap:16px;padding:18px 0}
+.provider-list article+article {border-top:1px solid var(--selected)}
+.provider-icon {width:40px;height:40px;display:grid;place-items:center;background:#fafafa;border:1px solid var(--selected);border-radius:8px;flex:none}
+.provider-list article button {margin-left:auto}
+.provider-list h3 {font-size:14px}
+.provider-list p,.credit-chart small,.balance-card p {font-size:13px;color:var(--muted)}
+.usage-cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.balance-card progress,.disk-breakdown {width:100%;height:10px;accent-color:var(--button)}
+.disk-breakdown {display:flex;border-radius:8px;overflow:hidden;background:var(--selected)}
+.disk-breakdown span {background:var(--button)}
+.credit-chart {background:var(--sidebar);border-radius:14px;padding:16px;margin:16px 0}
+.credit-chart>div:first-child {display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.credit-chart strong {display:block}
+.usage-bars {display:flex;height:170px;align-items:end;gap:3px;margin:24px 0 8px;background:repeating-linear-gradient(to top,var(--selected) 0 1px,transparent 1px 25%)}
+.usage-bars i {flex:1;background:var(--button)}
+.chart-key {display:block;text-align:center}
+.credit-report .pill-tabs {margin:16px 0}
+.text-action {color:var(--accent)}
+.sound-choices label {display:flex;align-items:center;gap:8px}
+.sound-choices input {width:auto;accent-color:var(--button)}
+@media(max-width:767px) {
+  .workspace-details .row-control {width:100%;text-align:left}
+  .workspace-details .avatar-upload {margin-left:0}
+  .usage-cards {grid-template-columns:1fr}
+  .settings-wide .settings-panel {padding:16px}
+  .usage-toolbar h3 {width:100%}
+  .provider-list article {gap:10px}
+  .settings-tabs a[href="#cloud"] {padding-left:24px}
+}
+.settings-tabs a[href="#cloud"] {padding-left:24px}
+.settings-pages {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.settings-pages label {display:flex;align-items:center;gap:8px}
+.settings-pages select {width:auto}
+.storage-projects {display:grid;gap:12px}
+.storage-projects article {display:flex;align-items:flex-start;gap:12px;border:1px solid var(--selected);border-radius:12px;padding:12px}
+.storage-projects article>svg {flex:none;width:44px;height:64px;padding:12px;color:var(--muted);background:var(--canvas);border-radius:8px}
+.storage-projects article>div {flex:1;min-width:0;overflow-wrap:anywhere}
+.storage-projects small {margin:4px 0}
+.storage-projects .quiet {width:100%;border:1px solid var(--line)}
+.credit-report .settings-panel>input {width:min(260px,100%);border-radius:24px}
+.credit-chart details {margin:16px 0 4px}
+@media(min-width:768px) {
+  .settings-panel.workspace-details {padding:0 20px 20px}
+  .workspace-details .account-detail-row {align-items:flex-start;padding:24px 0}
+  .workspace-details .account-detail-row:first-child {align-items:center}
+}
+.cloud-actions,.cloud-usage h4,.cloud-usage>div,.chart-axis {display:flex;gap:12px;align-items:center}
+.cloud-actions {justify-content:flex-end;margin:12px 0}
+.cloud-balance {background:var(--canvas)}
+.cloud-balance>strong {font-size:24px}
+.cloud-balance button {justify-self:end}
+.cloud-usage {padding:12px 0;border-top:1px solid var(--selected)}
+.cloud-usage h4 {margin:0 0 12px}
+.cloud-usage h4 small {margin-left:auto;font-weight:400}
+.cloud-usage>div {justify-content:space-between;color:var(--muted)}
+.cloud-usage strong {display:block;color:var(--ink)}
+.chart-axis {justify-content:space-between;color:var(--muted);font-size:12px}
+.member-cards article {padding:12px 0;border-top:1px solid var(--selected)}
+.member-cards small {margin:4px 0}

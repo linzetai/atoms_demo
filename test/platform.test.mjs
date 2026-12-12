@@ -48,6 +48,7 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   const code = issueCode(db)
   const pair = await Promise.all([call('/credits/redeem',{code}),call('/credits/redeem',{code})])
   assert.deepEqual(pair[0],pair[1])
+  assert.deepEqual(await call('/credits/payments'),[{expires:pair[0].expires}])
   assert.equal((await call('/home')).credits.available,120)
   const viewport = {width:390,height:778,input:'touch',from:'compact'}
   const request = {mode:'plan',prompt:'做活动报名',viewport}
@@ -153,6 +154,11 @@ test('项目权限、计划幂等、失败重试、版本、数据与赛马', {t
   assert.ok(usage.some(item => item.run === cancelled.runId && item.state === 'released'))
   assert.ok(usage.some(item => item.run === partialRace.runs[0] && item.state === 'released'))
   assert.ok(usage.some(item => item.run === partialRace.runs[1] && item.state === 'charged'))
+  const report=await call('/credits/report?period=week')
+  assert.equal(report.days,7)
+  assert.equal(report.rows.filter(row=>row.project===id).reduce((total,row)=>total+row.amount,0),
+    usage.filter(row=>row.state==='charged').reduce((total,row)=>total+row.amount,0))
+  assert.equal((await query('/credits/report?period=invalid')).statusCode,400)
   const interrupted = 'test-interrupted-run'
   db.run("INSERT INTO runs(id,project,kind,prompt,state,created) VALUES(?,?,?,?,'running',?)",
     interrupted,id,'build','测试重启',Date.now())

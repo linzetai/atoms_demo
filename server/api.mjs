@@ -129,22 +129,42 @@ export async function createPlatform(config, override, plugins = []) {
     url:config.artifactOrigin+'/examples/'+example.id+'/'})
   app.get('/api/workspace-storage', async request => {
     requireAccount(request)
-    const versions = db.all('SELECT DISTINCT v.source FROM versions v JOIN projects p ON p.id=v.project WHERE p.workspace=?',request.workspace.id)
-    let bytes = 0
-    for (const {source} of versions) {
-      for (const dir of [runs.sourceDir(source),runs.distDir(source)]) {
-        for (const file of await listFiles(dir)) bytes += (await stat(join(dir,file))).size
+    const workspace=request.query.workspace ?? request.workspace.id
+    const projects=db.all(`SELECT p.id,p.title,p.workspace,w.name AS workspace_name FROM projects p JOIN workspaces w ON p.workspace=w.id
+      WHERE (w.owner=? OR EXISTS(SELECT 1 FROM members m WHERE m.workspace=w.id AND m.account=?))
+      AND (?='all' OR p.workspace=?) AND (? IS NULL OR p.id=?) ORDER BY p.created DESC`,
+      request.account.id,request.account.id,workspace,workspace,request.query.project ?? null,request.query.project ?? null)
+    const entries=[]
+    let bytes=0, snapshots=0
+    const details=[]
+    for (const project of projects) {
+      const versions=db.all('SELECT source,MAX(created) AS updated FROM versions WHERE project=? GROUP BY source',project.id)
+      let size=0, files=0, updated=0
+      for (const version of versions) {
+        updated=Math.max(updated,version.updated)
+        for (const dir of [runs.sourceDir(version.source),runs.distDir(version.source)]) {
+          for (const file of await listFiles(dir)) {
+            const length=(await stat(join(dir,file))).size
+            size+=length
+            if (request.query.project) entries.push({path:file,kind:dir===runs.sourceDir(version.source)?'源文件':'构建产物',version:version.source,bytes:length})
+            files++
+          }
+        }
       }
+      bytes+=size
+      snapshots+=versions.length
+      details.push({...project,bytes:size,files,updated})
     }
-    return {bytes,snapshots:versions.length}
+    return {bytes,snapshots,projects:details,entries}
   })
   app.get('/api/home', async request => ({
     folders:listFolders(request),
     projects: request.workspace
       ? db.all(projectList + ' WHERE workspace=? ORDER BY created DESC', request.owner, request.workspace.id)
       : db.all(projectList + ' WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.owner, request.guest),
-    account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
+    account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal,description:request.workspace.description,avatar:request.workspace.avatar}, claimable: guestCount(request.guest),
     credits:credits.summary(request),
+    accountCredits:request.account && request.workspace?.owner!==request.account.id ? credits.summary({workspace:{owner:request.account.id}}) : undefined,
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
     model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example:publicExample(readingClub,request),
     examples:catalog.map(item => publicExample(item,request))

@@ -1,12 +1,12 @@
-import {useEffect,useState,type ReactNode} from 'react'
+import {useState,type ReactNode} from 'react'
 import {ExternalLink,Pencil} from 'lucide-react'
-import {api,type Home} from './api'
+import {type Home} from './api'
 import {Avatar} from './account-menu'
 
 export function AccountRow({title,hint,children}:{title:string;hint:string;children:ReactNode}) {
   return <div className="account-detail-row"><div><strong>{title}</strong><p>{hint}</p></div><div className="row-control">{children}</div></div>
 }
-async function avatarData(file:File) {
+export async function avatarData(file:File) {
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>5*1024*1024) throw new Error('请选择 5 MB 以内的 JPG、PNG 或 WebP 图片。')
   const image=new Image()
   const url=URL.createObjectURL(file)
@@ -44,10 +44,4 @@ export function AccountDetails({account,onSave}:{account:NonNullable<Home['accou
     <AccountRow title="邮箱地址" hint="管理你的账户邮箱">{account.email}</AccountRow>
     {error && <p className="error" role="alert">{error}</p>}
   </section>
-}
-export function StorageDetails() {
-  const [usage,setUsage]=useState<{bytes:number;snapshots:number}>()
-  const [error,setError]=useState('')
-  useEffect(()=>{void api<{bytes:number;snapshots:number}>('/workspace-storage').then(setUsage).catch(e=>setError(e.message))},[])
-  return <section className="settings-panel"><h2>工作区存储用量</h2>{usage ? <p>{(usage.bytes/1024/1024).toFixed(2)} MB · {usage.snapshots} 个版本</p> : <p role={error?'alert':'status'}>{error||'正在读取用量…'}</p>}</section>
 }

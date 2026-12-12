@@ -86,7 +86,12 @@ export function openStore(root) {
     ALTER TABLE runs ADD COLUMN input_message INTEGER REFERENCES messages(id);`,
     `ALTER TABLE accounts ADD COLUMN avatar TEXT;
     ALTER TABLE accounts ADD COLUMN public_profile INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE accounts ADD COLUMN show_balance INTEGER NOT NULL DEFAULT 1;`
+    ALTER TABLE accounts ADD COLUMN show_balance INTEGER NOT NULL DEFAULT 1;`,
+    `ALTER TABLE workspaces ADD COLUMN description TEXT NOT NULL DEFAULT '';
+    ALTER TABLE workspaces ADD COLUMN avatar TEXT;
+    ALTER TABLE members ADD COLUMN joined INTEGER;
+    ALTER TABLE invites ADD COLUMN email TEXT;
+    ALTER TABLE accounts ADD COLUMN completion_sound TEXT NOT NULL DEFAULT 'off';`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

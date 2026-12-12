@@ -10,6 +10,10 @@ export const secret = () => randomBytes(32).toString('base64url')
 const tokenPattern = /^[\w-]{43}$/
 const guestPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
+export function validateAvatar(avatar) {
+  if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 32000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(avatar))) throw failure(400, '头像格式无效')
+}
+
 function address(raw) {
   const email = input(raw, 254).toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw failure(400, '请输入有效邮箱')
@@ -45,7 +49,7 @@ export function registerAccounts(app, db, config) {
     item.count++
     attempts.set(key, item)
   }
-  const profile = id => db.get('SELECT id,email,display,theme,mode,avatar,public_profile,show_balance FROM accounts WHERE id=?', id)
+  const profile = id => db.get('SELECT id,email,display,theme,mode,avatar,public_profile,show_balance,completion_sound FROM accounts WHERE id=?', id)
   const personal = id => db.get('SELECT id,name FROM workspaces WHERE owner=? AND personal=1', id)
   const guestCount = guest => db.get('SELECT count(*) AS total FROM projects WHERE workspace IS NULL AND owner=?', guest).total
 
@@ -90,7 +94,7 @@ export function registerAccounts(app, db, config) {
     db.tx(() => {
       if (db.get('SELECT id FROM accounts WHERE email=?', email)) throw failure(409, '邮箱已注册')
       db.run('INSERT INTO accounts(id,email,password,recovery,display) VALUES(?,?,?,?,?)', id,email,credential,digest(recovery),display)
-      db.run('INSERT INTO workspaces VALUES(?,?,?,1)', uuid(), id, '个人工作区')
+      db.run('INSERT INTO workspaces(id,owner,name,personal) VALUES(?,?,?,1)', uuid(), id, '个人工作区')
     })
     return {account:start(request, reply, id), recovery}
   })
@@ -125,10 +129,10 @@ export function registerAccounts(app, db, config) {
   })
   app.post('/api/account', async request => {
     const account = profile(requireAccount(request).id)
-    const {theme=account.theme, mode=account.mode, display=account.display, avatar=account.avatar, public_profile=account.public_profile, show_balance=account.show_balance} = request.body ?? {}
-    if (!['system','light','dark'].includes(theme) || !['build','plan'].includes(mode) || ![0,1].includes(public_profile) || ![0,1].includes(show_balance)) throw failure(400, '偏好无效')
-    if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 32000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(avatar))) throw failure(400, '头像格式无效')
-    db.run('UPDATE accounts SET display=?,theme=?,mode=?,avatar=?,public_profile=?,show_balance=? WHERE id=?', input(display,64),theme,mode,avatar,public_profile,show_balance,account.id)
+    const {theme=account.theme, mode=account.mode, display=account.display, avatar=account.avatar, public_profile=account.public_profile, show_balance=account.show_balance, completion_sound=account.completion_sound} = request.body ?? {}
+    if (!['off','first','all'].includes(completion_sound) || !['system','light','dark'].includes(theme) || !['build','plan'].includes(mode) || ![0,1].includes(public_profile) || ![0,1].includes(show_balance)) throw failure(400, '偏好无效')
+    validateAvatar(avatar)
+    db.run('UPDATE accounts SET display=?,theme=?,mode=?,avatar=?,public_profile=?,show_balance=?,completion_sound=? WHERE id=?', input(display,64),theme,mode,avatar,public_profile,show_balance,completion_sound,account.id)
     return profile(account.id)
   })
   app.get('/api/profiles/:id', async request => {

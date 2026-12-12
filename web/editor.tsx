@@ -61,6 +61,17 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
     if (number === sequence.current) setProject(result)
     return result
   }, [route])
+  const previousBuilds = useRef<Set<string>|null>(null)
+  useEffect(()=>{
+    if (!project) return
+    const succeeded=project.runs.filter(run=>run.kind==='build' && run.state==='succeeded')
+    const previous=previousBuilds.current
+    previousBuilds.current=new Set(succeeded.map(run=>run.id))
+    const sound=home?.account?.completion_sound
+    if (previous && succeeded.some(run=>!previous.has(run.id)) && (sound==='all' || (sound==='first' && !previous.size))) {
+      void new Audio('/build-complete.wav').play().catch(()=>{})
+    }
+  },[project,home?.account?.completion_sound])
   const recent = project?.runs.find(r => r.state === 'running') ?? project?.runs[0]
   const watched = project?.runs.filter(run =>
     inspected.includes(run.id) || inProgress(run) || run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''

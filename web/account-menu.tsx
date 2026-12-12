@@ -103,7 +103,7 @@ export function AccountFooter({home,compact}:{home?:Home;compact:boolean}) {
           <button className="account-item" disabled><Video/>视频</button>{item('幻灯片',Presentation,'/slides')}
           <button className="account-item" disabled><Timer/>定时任务</button>{item('套餐',Gem,'/settings#credits')}{item('设置',Bolt,'/settings')}
         </> : <>{item('设置',Bolt,'/settings')}{item('套餐',Gem,'/settings#credits')}{item('个人主页',UserRound,profile)}</>}
-        {item('兑换',Ticket,'/settings#redeem')}{compact && <button className="account-item" disabled><Plug/>连接器</button>}
+        {item('兑换',Ticket,'/settings#redeem')}{compact && item('连接器',Plug,'/settings#connectors')}
         {group('外观',Contrast)}{item('帮助中心',CircleHelp,'https://github.com/linzetai/atoms_demo#readme',true)}{group('社区',MessageSquareMore)}{item('官网首页',HomeIcon,'/')}
         <hr/>{person ? <button className="account-item logout" disabled={pending} onClick={async()=>{
           setPending(true)

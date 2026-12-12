@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 const chrome = process.env.ATOMS_CHROME
+const browserName = process.env.ATOMS_BROWSER ?? 'chromium'
 export default defineConfig({
   testDir: './test/browser',
   workers: 1,
@@ -11,7 +12,8 @@ export default defineConfig({
   reporter: [['list'], ['html', {open: 'never'}]],
   use: {
     baseURL: 'http://localhost:3180',
-    launchOptions: chrome ? {executablePath: chrome} : {},
+    browserName,
+    launchOptions: chrome && browserName==='chromium' ? {executablePath: chrome} : {},
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure'
   },

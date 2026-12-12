@@ -76,6 +76,25 @@ export function createCredits(db) {
         return {expires}
       })
     })
+    app.get('/api/credits/report',async request => {
+      const account=requireAccount(request)
+      const now=new Date()
+      const today=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())
+      const period=request.query.period ?? 'month'
+      const days={week:7,month:now.getUTCDate(),last30:30}[period]
+      if (!Number.isInteger(days)) throw failure(400,'周期无效')
+      const since=today-(days-1)*86400_000
+      const rows=db.all(`SELECT strftime('%Y-%m-%d',u.created/1000,'unixepoch') AS day,
+        u.workspace,w.name AS workspace_name,u.actor,a.display AS actor_name,u.project,p.title AS project_name,SUM(u.free+u.pro) AS amount
+        FROM credit_uses u LEFT JOIN projects p ON p.id=u.project LEFT JOIN workspaces w ON w.id=u.workspace
+        LEFT JOIN accounts a ON a.id=u.actor WHERE u.wallet=? AND u.state='charged' AND u.created>=?
+        GROUP BY day,u.workspace,u.actor,u.project ORDER BY day`,account.id,since)
+      return {since,days,rows}
+    })
+    app.get('/api/credits/payments',async request=>{
+      const account=requireAccount(request)
+      return db.all('SELECT expires FROM redemption_codes WHERE account=? ORDER BY expires DESC',account.id)
+    })
     app.get('/api/credits/usage',async request => {
       const account = requireAccount(request)
       const {workspace,project,actor} = request.query
