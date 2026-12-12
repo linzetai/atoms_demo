@@ -28,7 +28,7 @@ test('从计划到点选修改、发布和访客报名', async ({page,browser}, 
   await expect(preview.getByRole('heading',{name:'城市读书会'})).toBeVisible()
   await expect.poll(async () => (await page.locator('iframe').getAttribute('src'))).not.toBeNull()
   await expect(page.getByText('V2',{exact:true})).toBeVisible()
-  await page.getByLabel('预览页面').selectOption('#/event')
+  await expect(page.getByLabel('预览页面')).toHaveValue('#/event')
   await preview.getByLabel('姓名').fill('预览读者')
   await preview.getByRole('button',{name:'预留席位'}).click()
   await expect(preview.getByText('报名成功')).toBeVisible()
@@ -143,7 +143,7 @@ test('画布主题写入修改需求，直接选择文字可生成新版',async 
   await page.getByLabel('新文本').fill('预留席位')
   await page.getByRole('button',{name:/生成新版本/}).click()
   await expect(page.getByText('V2',{exact:true})).toBeVisible()
-  await page.getByLabel('预览页面').selectOption('#/event')
+  await expect(page.getByLabel('预览页面')).toHaveValue('#/event')
   await expect(preview.getByRole('button',{name:'预留席位'})).toBeVisible()
 })
 

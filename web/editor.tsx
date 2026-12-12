@@ -5,7 +5,7 @@ import {RunProgress} from './run-progress'
 import {DeliveryMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
-import {api, inProgress, previewViewport, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
+import {api, inProgress, previewViewport, type Activity, type Home, type Project, type Version, type RecordItem, type Selection} from './api'
 
 export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const compact = useCompact()
@@ -268,7 +268,8 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
       </section>
       <section className="artifact-panel">
         {panel === '预览' && (version ? <>
-          <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><iframe key={version.id + ':' + frameKey} ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '')} sandbox="allow-scripts allow-forms" onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true,mode:selecting})}/>
+          <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><PreviewFrame key={version.id + ':' + frameKey} version={version} route={nav} frame={frame}
+              onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true,mode:selecting})}/>
             {!compact && designActions && <div className="design-tools" role="toolbar" aria-label="设计工具">{designActions}
               {selecting && <span>{selecting === 'text' ? '点击要修改的文本' : '点击要修改的元素'}</span>}
             </div>}
@@ -343,3 +344,11 @@ const themes = [
   {name:'墨绿纸页',bg:'#f7f4e9',ink:'#182f27',accent:'#22705a'},
   {name:'午夜紫',bg:'#181822',ink:'#eeeeff',accent:'#b79bff'}
 ]
+
+function PreviewFrame({version,route,frame,onLoad}:{
+  version:Version; route:string; frame:React.RefObject<HTMLIFrameElement|null>; onLoad:()=>void
+}) {
+  const [initialRoute] = useState(() => route !== '#/' && version.routes.some(item=>item.path === route) ? route : '')
+  return <iframe ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '') + initialRoute}
+    sandbox="allow-scripts allow-forms" onLoad={onLoad}/>
+}
