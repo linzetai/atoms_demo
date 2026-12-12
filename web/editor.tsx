@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Terminal, Zap} from 'lucide-react'
+import {AgentMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
 import {api, inProgress, type Activity, type Home, type Project, type RecordItem, type Selection} from './api'
@@ -14,6 +15,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const [following,setFollowing] = useState(true)
   const [fileQuery,setFileQuery] = useState('')
   const [sharing,setSharing] = useState(false)
+  const [renaming,setRenaming] = useState(false)
   const [shareNote,setShareNote] = useState('')
   const [mobileSide, setMobileSide] = useState('对话')
   const [device, setDevice] = useState('桌面')
@@ -153,6 +155,8 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
     <header className="editor-head">
       <div className="editor-title"><a className="icon-button" title="回到首页" href="/"><ArrowLeft size={16}/></a>
         <Popup label="项目菜单" trigger={<><strong>{project.title}</strong><ChevronDown size={12}/></>}>
+          {canEdit && <button onClick={() => setRenaming(true)}>重命名</button>}
+          {canEdit && version && <button disabled={pending} onClick={() => void mutate<{id:string}>('/versions/'+version.id+'/clone',{},result => location.assign('/projects/'+result.id))}>克隆当前版本</button>}
           <a href="/my-projects"><FolderOpen size={15}/>所有项目</a>
           <button onClick={() => choosePanel('历史')}><History size={15}/>版本历史</button>
           {version && <a href={'/api'+versionRoute+'/export'}>下载当前版本 ZIP</a>}
@@ -194,7 +198,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
         }}>
           {project.messages.length === 0 && <p className="muted">描述你想如何修改这个应用。</p>}
           {project.messages.filter(message => message.role !== 'plan').map(message =>
-            <div key={message.id} className={'message ' + message.role}><small>{message.role === 'user' ? '你' : 'Forma'}</small><p>{message.text}</p></div>)}
+            <div key={message.id} className={'message ' + message.role}><small>{message.role === 'user' ? '你' : 'Forma'}</small>{message.role === 'user' ? <p>{message.text}</p> : <AgentMessage text={message.text}/>}</div>)}
           {plan && <div className="plan-card"><strong>构建方案</strong>
             <textarea aria-label="修订计划" readOnly={!canEdit} value={planEdit?.id === plan.id ? planEdit.text : plan.text}
               onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>
@@ -257,6 +261,12 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
             <table><thead><tr><th>环境</th><th>集合</th><th>内容</th></tr></thead><tbody>{records.map(record => <tr key={record.id}><td>{record.environment === 'live' ? '线上' : '预览'}</td><td>{record.collection}</td><td>{Object.entries(record.value).map(([key,value]) => key + ' = ' + value).join(' · ')}</td></tr>)}</tbody></table>}</div>}
       </section>
     </div>
+    {renaming && <div className="dialog-backdrop"><form className="dialog" role="dialog" aria-modal="true" aria-label="重命名项目" onSubmit={event => {
+      event.preventDefault()
+      void mutate('/rename',{title:new FormData(event.currentTarget).get('title')},() => setRenaming(false))
+    }}><h2>重命名项目</h2><label>项目名称<input autoFocus required maxLength={80} name="title" defaultValue={project.title}/></label>
+      <div className="dialog-actions"><button className="quiet" type="button" onClick={() => setRenaming(false)}>取消</button><button className="primary" disabled={pending}>保存</button></div>
+      {error && <p role="alert" className="error">{error}</p>}</form></div>}
     {textEdit && <div className="dialog-backdrop"><form className="dialog" role="dialog" aria-modal="true" aria-label="修改文本" onSubmit={e => {
       e.preventDefault()
       if (!textEdit.value.trim() || textEdit.value === textEdit.target.text) return

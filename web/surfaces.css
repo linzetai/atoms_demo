@@ -188,3 +188,9 @@ body {font-size:14px;line-height:1.5}
 .game-intro iframe {width:min(100%,360px);height:184px;border:none;border-radius:12px}
 .game-intro button {font-size:12px;color:var(--muted);border-radius:6px}
 .game-hero .starter-links {margin-top:8px}
+
+.agent-copy h3 {font-size:15px;line-height:24px;margin:10px 0 4px}
+.agent-copy p {margin:4px 0}
+.agent-copy code,.agent-copy pre {background:var(--selected);border-radius:4px;font-size:.9em}
+.agent-copy code {padding:1px 4px}
+.agent-copy pre {padding:10px;overflow:auto}

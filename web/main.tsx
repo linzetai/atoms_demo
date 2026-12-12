@@ -148,7 +148,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           <h1>{starter ? '你想创建什么'+page+'？' : '你的下一个产品从这里开始'+(home?.account ? '，'+home.account.display : '')+'。'}</h1>
           {page === '游戏' && snake && <div className="game-intro">{showGame && <iframe title="贪吃蛇试玩" sandbox="allow-scripts" src={snake.url+'#/mini'}/>}
             <button onClick={() => setShowGame(!showGame)}>{showGame ? '收起试玩' : '展开试玩'}</button></div>}
-          <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); if (ready) void create({mode,prompt:starter ? '制作'+page+'：'+prompt : prompt})}}>
+          <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); if (ready) void create({mode,prompt:starter ? prompt+'\n产物类型：'+page : prompt})}}>
             <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
             <div className="compose-actions">
               <Popup label="更多" trigger={<><Plus size={16}/>更多</>}>{ideas.map(text =>
