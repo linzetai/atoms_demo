@@ -1,7 +1,7 @@
 import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, previewViewport, type Home} from './api'
 import {Drawer,useCompact} from './mobile'
 import {ModePicker, Popup, submitOnEnter} from './composer'
@@ -31,6 +31,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const paths: Record<string,string> = {'/':'首页','/game':'游戏','/slides':'幻灯片','/my-projects':'项目','/resources':'资源','/discover':'发现','/templates':'模板','/discover/reading-club':'城市读书会','/discover/snake':'方格贪吃蛇'}
   const page = paths[location.pathname] ?? '首页'
   const [collapsed,setCollapsed] = useState(sessionStorage.getItem('sidebar') === 'collapsed')
+  const [showGameLink,setShowGameLink] = useState(()=>!sessionStorage.getItem('game-banner-dismissed'))
   const [filter,setFilter] = useState('全部')
   const [addingFolder,setAddingFolder] = useState(false)
   const folderId = new URLSearchParams(location.search).get('folder')
@@ -145,6 +146,10 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   return <div className={'dashboard' + (collapsed && !compact ? ' rail' : '')}>
     {compact ? drawer && <Drawer onClose={()=>setDrawer(false)}>{sidebar}</Drawer> : <aside className="sidebar">{sidebar}</aside>}
     <main className="dashboard-body">
+      {compact && page === '首页' && showGameLink && <div className="game-banner">
+        <Gamepad2 size={16}/><strong>一句话生成贪吃蛇</strong><a href="/game">去试玩 <ArrowUpRight size={13}/></a>
+        <button className="icon-button" aria-label="关闭游戏推荐" onClick={()=>{sessionStorage.setItem('game-banner-dismissed','1');setShowGameLink(false)}}><X size={15}/></button>
+      </div>}
       <div className="dash-top">{compact && <button className="icon-button" aria-label="菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button>}<span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
       {(page === '首页' || starter) && <section className={'hero'+(page === '游戏' ? ' game-hero' : '')}>
         <div className="hero-content">
@@ -155,7 +160,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); if (ready) void create({mode,prompt:starter ? prompt+'\n产物类型：'+page : prompt})}}>
             <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
             <div className="compose-actions">
-              <Popup label="更多" trigger={<><Plus size={16}/>更多</>}>{ideas.map(text =>
+              <Popup label="更多" trigger={<><Plus size={16}/>{!compact && '更多'}</>}>{ideas.map(text =>
                 <button type="button" key={text} onClick={() => {setPrompt('做一个'+text); document.getElementById('idea')?.focus()}}>{text}</button>)}</Popup>
               <span className="heading-spacer"/><ModePicker mode={mode} onChange={setMode}/>
               <button className="send" aria-label="开始" disabled={!ready}><ArrowUp size={18}/></button>

@@ -317,3 +317,12 @@ body {font-size:14px;line-height:1.5}
 @media (max-width:767px) {
   .mobile-workbar>.icon-button {width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--paper)}
 }
+@media (max-width:767px) {
+  .game-banner {height:40px;display:flex;align-items:center;gap:8px;padding:0 12px 0 18px;color:#242b58;background:linear-gradient(100deg,#dddfff,#b8c7ff)}
+  .game-banner strong {font-size:13px;font-weight:500}
+  .game-banner a {display:flex;align-items:center;gap:3px;margin-left:auto;padding:4px 10px;border-radius:20px;background:#4862da;color:white;font-size:12px;font-weight:500}
+  .game-banner .icon-button {width:30px;height:32px}
+  .game-banner~.hero {padding-top:clamp(48px,17.2svh,155px);min-height:calc(100svh - 96px)}
+  .hero h1 {min-height:68px;text-wrap:wrap;align-content:center}
+  .hero-composer>.compose-actions>.popup:first-child>summary {width:36px;height:36px;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px}
+}
