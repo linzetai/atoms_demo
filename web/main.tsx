@@ -1,8 +1,8 @@
 import {applyTheme} from './theme'
-import {useCallback, useEffect, useState} from 'react'
+import {useCallback, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
-import {api, previewViewport, type Home} from './api'
+import {api, previewViewport, type Home, type Project} from './api'
 import {Drawer,useCompact,useComposerViewport} from './mobile'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
@@ -16,15 +16,14 @@ function Logo() {
   return <a href="/" className="brand"><span><Boxes size={20}/></span>Forma</a>
 }
 
-function App() {
+type PageData = {home?:Home;project?:Project;error?:string}
+const projectId = /^\/projects\/([0-9a-f-]+)$/.exec(location.pathname)?.[1]
+
+function App({home,project,error}:PageData) {
   useComposerViewport()
-  const [home, setHome] = useState<Home>()
-  const [error, setError] = useState('')
-  useEffect(() => { void api<Home>('/home').then(setHome).catch(e => setError(e.message)) }, [])
-  useEffect(() => { applyTheme(home?.account?.theme ?? 'system') }, [home])
-  if (location.pathname === '/settings') return <Settings key={home ? 'ready' : 'loading'} home={home}/>
-  const project = /^\/projects\/([0-9a-f-]+)$/.exec(location.pathname)?.[1]
-  return project ? <Editor projectId={project} home={home}/> : <Dashboard key={home?.account?.id ?? 'guest'} home={home} initialError={error}/>
+  if (location.pathname === '/settings') return <Settings home={home}/>
+  return projectId ? <Editor projectId={projectId} initialProject={project} initialError={error} home={home}/> : <Dashboard home={home} initialError={error ?? ''}/>
+
 }
 
 function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
@@ -205,4 +204,16 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(location.pathname === '/app-view' ? <AppView/> : <App/>)
+async function start() {
+  const root = createRoot(document.getElementById('root')!)
+  if (location.pathname === '/app-view') {root.render(<AppView/>);return}
+  const data:PageData = {}
+  try {
+    const [home,project] = await Promise.all([api<Home>('/home'),projectId ? api<Project>('/projects/'+projectId) : undefined])
+    data.home = home
+    data.project = project
+  } catch (error) {data.error=(error as Error).message}
+  applyTheme(data.home?.account?.theme ?? 'system')
+  root.render(<App {...data}/>)
+}
+void start()

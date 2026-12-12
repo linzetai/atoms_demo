@@ -7,12 +7,12 @@ import {ModePicker, Popup, submitOnEnter} from './composer'
 import {useDataBridge} from './app-view'
 import {api, inProgress, previewViewport, type Activity, type Home, type Project, type Version, type RecordItem, type Selection} from './api'
 
-export function Editor({projectId,home}: {projectId: string; home?: Home}) {
+export function Editor({projectId,home,initialProject,initialError}: {projectId:string; home?:Home; initialProject?:Project; initialError?:string}) {
   const compact = useCompact()
   const compactToolbar = useCompactToolbar()
   const [drawer,setDrawer] = useState(false)
   const route = '/projects/' + projectId
-  const [project, setProject] = useState<Project>()
+  const [project, setProject] = useState<Project|undefined>(initialProject)
   const [activities, setActivities] = useState<Record<string, Activity[]>>({})
   const cursors = useRef(new Map<string,number>())
   const completed = useRef(new Set<string>())
@@ -41,7 +41,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const [queueOpen,setQueueOpen] = useState(false)
   const [queueEdit,setQueueEdit] = useState<{id:string;text:string}>()
   const [mode, setMode] = useState('build')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError ?? '')
   const [pending, setPending] = useState(false)
   const [planEdit, setPlanEdit] = useState<{id: string; text: string}>()
   const [files, setFiles] = useState<string[]>([])
@@ -59,7 +59,6 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
     if (number === sequence.current) setProject(result)
     return result
   }, [route])
-  useEffect(() => { void reload().catch(e => setError(e.message)) }, [reload])
   const recent = project?.runs.find(r => r.state === 'running') ?? project?.runs[0]
   const watched = project?.runs.filter(run =>
     inspected.includes(run.id) || inProgress(run) || run.id === recent?.id || (recent?.race && run.race === recent.race)).map(run => run.id).join(',') ?? ''
