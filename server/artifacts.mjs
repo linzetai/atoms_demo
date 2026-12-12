@@ -11,7 +11,7 @@ export async function manifest(runs, version) {
   if (!version) return {routes: [], collections: {}, privateCollections:{}}
   try {
     const raw = JSON.parse(await readFile(join(runs.sourceDir(version.source), 'app.json'), 'utf8'))
-    const routes = Array.isArray(raw.routes) ? raw.routes.slice(0, 30).filter(item =>
+    const routes = Array.isArray(raw.routes) ? raw.routes.slice(0, 48).filter(item =>
       typeof item?.label === 'string' && item.label.length <= 80 && /^#\/[\w/-]*$/.test(item.path)) : []
     const privateCollections = Object.create(null)
     const collections = Object.fromEntries(Object.entries(raw.collections ?? {}).slice(0, 12).flatMap(([name, fields]) => {

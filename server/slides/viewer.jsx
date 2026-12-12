@@ -13,6 +13,8 @@ function Slide({index,thumbnail=false}) {
 }
 
 const {slides,theme}=deck
+const [width,height]=(deck.ratio||'16:9').split(':').map(Number)
+const ratio=width/height
 const pageIndex=()=>Math.max(0,Math.min(slides.length-1,Number(location.hash.match(/^#\/slide\/(\d+)$/)?.[1]||1)-1))
 function Deck(){
   const [i,setIndex]=useState(pageIndex)
@@ -34,7 +36,8 @@ function Deck(){
     return ()=>{window.removeEventListener('message',parentControls);window.removeEventListener('hashchange',sync);window.removeEventListener('keydown',keys)}
   },[])
   const s=slides[i]
-  return <div className={'deck '+theme.style} style={{'--bg':'#'+theme.bg,'--ink':'#'+theme.ink,'--accent':'#'+theme.accent}}>
+  return <div className={'deck '+theme.style} style={{'--ratio':ratio,'--bg':'#'+theme.bg,'--ink':'#'+theme.ink,'--accent':'#'+theme.accent}}>
+    <style>{'@page {size:'+13.333+'in '+(13.333/ratio)+'in;} @media print{.print section{width:13.333in;height:'+(13.333/ratio)+'in}}'}</style>
     <header><button aria-label="缩略图" aria-expanded={rail} onClick={()=>setRail(!rail)}>☷</button><b>{deck.title}</b>{window.parent===window && <button onClick={()=>window.print()}>打印 / PDF</button>}</header>
     <div className="workspace">{rail && <nav aria-label="幻灯片缩略图">{slides.map((p,n)=><button key={n} aria-current={i===n?'page':undefined} onClick={()=>move(n)}><Slide index={n} thumbnail/><span className="sr">{p.title}</span></button>)}</nav>}
         <main><article className="page" aria-label={s.title}><Slide index={i}/></article></main></div>

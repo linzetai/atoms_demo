@@ -10,7 +10,18 @@ export function layoutSlide(deck, index) {
   const bright=theme.accent
   text(slide.kicker||deck.title,5,4.4,77,4,1.45,'label')
   shape(5,11,90,.24,theme.ink)
-  if(cover){
+  const portrait=['1:1','3:4','9:16'].includes(deck.ratio)
+  if(portrait){
+    text(slide.title,5,16,90,18,8.6,'title')
+    text(slide.body,5,35,90,16,3.7)
+    if(cover)shape(5,59,90,24,bright,theme.style==='orbit')
+    else slide.points.forEach((v,j)=>{
+      const h=35/slide.points.length,y=54+j*h
+      shape(5,y,90,.25,bright)
+      text(String(j+1).padStart(2,'0'),5,y+1,9,h-1,2.9,'label')
+      text(v,16,y+1,78,h-1,3.6)
+    })
+  } else if(cover){
     shape(74,18,21,60,bright,theme.style==='orbit')
     shape(76,20,4,2,theme.ink)
     text(slide.title,5,22,66,36,6.9,'title')

@@ -116,7 +116,7 @@ export function createRuns(db, config, override, credits) {
       const theme=slideTheme(db.get('SELECT deck_style FROM projects WHERE id=?',run.project).deck_style)
       const deck=theme && run.kind==='build' ? await createDeck({config,run,dir:source,signal,emit,theme}) : null
       const note=deck ? '已完成《'+deck.title+'》，共 '+deck.slides.length+' 页。可逐页预览，也可下载可编辑的 PowerPoint 文件。'
-        : (await generate({run, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
+        : (await generate({run, slideTheme:theme, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
       signal.throwIfAborted()
       if (run.kind === 'plan') {
         db.tx(() => {

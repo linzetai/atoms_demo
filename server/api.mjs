@@ -203,9 +203,11 @@ export async function createPlatform(config, override, plugins = []) {
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return credits.once(request, () => {
       generationReady(request.owner)
-      const style=request.body?.productType==='slides' ? (request.body.slideTheme ?? 'folio') : null
+      const template=request.body?.slideTheme ?? 'folio'
+      const options=request.body?.slideOptions
+      const style=request.body?.productType==='slides' ? (options?{theme:template,ratio:options.ratio,range:options.range}:template) : null
       if (style!==null && !slideTheme(style)) throw failure(400,'无效的幻灯片模板')
-      const p = makeProject(request, projectTitle(prompt),typeof style==='object' && style!==null ? JSON.stringify(slideTheme(style)) : style)
+      const p = makeProject(request, projectTitle(prompt),typeof style==='object' && style!==null ? JSON.stringify(style) : style)
       return {id: p.id, runId: runs.enqueue(p, kind, prompt, {request})}
     })
   })

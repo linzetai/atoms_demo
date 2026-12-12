@@ -11,6 +11,7 @@ import {WorkspacePicker} from './workspaces'
 import {AppView} from './app-view'
 import {AccountFooter,Profile} from './account-menu'
 import {Settings} from './settings'
+import {SlideOptionsPicker,type SlideOptions} from './slide-options'
 import {SlideFan,SlideGallery,type SlideTheme} from './slide-gallery'
 import './slides.css'
 import './style.css'
@@ -84,6 +85,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     finally {setPending(false)}
   }
   const slides=page==='幻灯片'
+  const [slideOptions,setSlideOptions]=useState<SlideOptions|null>(null)
   const [slideTheme,setSlideTheme]=useState<SlideTheme|null>(null)
   const starter = page === '游戏' || page === '幻灯片'
   const ready = !!home && canEdit && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
@@ -170,13 +172,13 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
             if (!ready) return
             const request=refs.compose(starter && !slides ? prompt+'\n产物类型：'+page : prompt)
             if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
-            void create({mode,prompt:request,...(slides ? {productType:'slides',slideTheme:slideTheme?.id.startsWith('custom-')?slideTheme:slideTheme?.id} : {})})
+            void create({mode,prompt:request,...(slides ? {productType:'slides',slideOptions,slideTheme:slideTheme?.id.startsWith('custom-')?slideTheme:slideTheme?.id} : {})})
           }}>
             {slides && slideTheme && <button type="button" className="slide-chip" aria-label="删除模板" onClick={()=>setSlideTheme(null)}><Presentation size={14}/>{slideTheme.name} ×</button>}<ReferenceChips refs={refs}/>
             <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={slides ? '描述演示主题、受众和页数' : page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
             <div className="compose-actions">
               <ComposerTools home refs={refs}/>{slides && <span className="slide-mode">幻灯片</span>}
-              <span className="heading-spacer"/><ModePicker mode={mode} onChange={setMode}/>
+              <span className="heading-spacer"/>{slides && <SlideOptionsPicker enabled={!!slideTheme||!!prompt.trim()} value={slideOptions} onChange={setSlideOptions}/>}<ModePicker mode={mode} onChange={setMode}/>
               <button className="send" aria-label="开始" disabled={!ready}><ArrowUp size={18}/></button>
             </div>
           </form>
