@@ -31,6 +31,9 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const page = paths[location.pathname] ?? '首页'
   const [collapsed,setCollapsed] = useState(sessionStorage.getItem('sidebar') === 'collapsed')
   const [filter,setFilter] = useState('全部')
+  const [addingFolder,setAddingFolder] = useState(false)
+  const folderId = new URLSearchParams(location.search).get('folder')
+  const folder = home?.folders.find(item => item.id === folderId)
   const [query,setQuery] = useState('')
   const [notice,setNotice] = useState('')
   const [mode, setMode] = useState<string>(home?.account?.mode ?? 'build')
@@ -68,7 +71,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const starter = page === '游戏' || page === '幻灯片'
   const ready = !!home && canEdit && !pending && !!prompt.trim()
   const listed = (archived ? all.filter(item => item.archived) : projects)
-    .filter(item => (filter !== '已收藏' || item.favorite) && item.title.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter(item => (!folderId || item.folder === folderId) && (filter !== '已收藏' || item.favorite) && item.title.toLowerCase().includes(query.trim().toLowerCase()))
   const list = <>
     <div className="project-filters"><div className="pill-tabs">{['全部','已收藏'].map(name =>
       <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}</div>
@@ -90,6 +93,8 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           }}><input aria-label="项目名称" name="title" defaultValue={project.title} maxLength={80} required/>
             <button className="quiet" disabled={pending}>保存</button></form>
           : <><button className="quiet" onClick={() => setEditing(project.id)}>重命名</button>
+            {(home?.folders.length ?? 0) > 0 && <select aria-label={'移动 '+project.title+' 到文件夹'} value={project.folder ?? ''} disabled={pending} onChange={e => void mutateProject(project.id,'folder',{folder:e.target.value || null})}>
+              <option value="">无文件夹</option>{home?.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>}
             <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'archive',{})}>归档</button></>)}
         </div>
       </div>) : <div className="empty">{query ? '没有匹配的项目。' : filter === '已收藏' ? '还没有收藏的项目。' : archived ? '还没有归档项目。' : '创建应用后，你可以在这里重新打开它。'}</div>}</div>
@@ -107,6 +112,15 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         {[[House,'首页','/'],[Library,'资源','/resources'],[FolderOpen,'项目','/my-projects'],[Compass,'发现','/discover']].map(([Icon,name,path]) =>
           <a aria-current={page === name ? 'page' : undefined} href={String(path)} key={String(name)} title={String(name)}>{typeof Icon !== 'string' && <Icon size={17}/>}<span>{String(name)}</span></a>)}
       </nav>
+      <div className="folder-nav"><small>文件夹</small>{home?.folders.map(f => <a href={'/my-projects?folder='+f.id} key={f.id} aria-current={folderId === f.id ? 'page' : undefined}><FolderOpen size={15}/>{f.name}</a>)}
+        {canEdit && (addingFolder ? <form onSubmit={async e => {
+          e.preventDefault()
+          const name = new FormData(e.currentTarget).get('name')
+          setPending(true)
+          try {const f = await api<{id:string}>('/folders',{name});location.assign('/my-projects?folder='+f.id)}
+          catch (e) {setError((e as Error).message);setPending(false)}
+        }}><input aria-label="文件夹名称" name="name" required autoFocus maxLength={64}/><button disabled={pending}>创建</button><button type="button" onClick={() => setAddingFolder(false)}>取消</button></form>
+          : <button onClick={() => setAddingFolder(true)}><Plus size={14}/>创建文件夹</button>)}</div>
       <div className="recents"><div className="recent-head"><small>最近</small>
       <button className="icon-button new-project" aria-label="新建项目" title="新建项目" disabled={!canEdit} onClick={() => {
         if (page !== '首页') location.assign('/#idea')
@@ -140,7 +154,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         {page === '首页' ? <div className="library-head"><div className="pill-tabs">{['发现','项目','模板'].map(item =>
           <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
           <a className="quiet" href={tab === '项目' ? '/my-projects' : tab === '模板' ? '/templates' : '/discover'}>查看全部<ChevronRight size={14}/></a></div>
-          : <h2>{page}</h2>}
+          : <h2>{folder?.name ?? page}</h2>}
         {page === '资源' ? <div className="project-grid">{projects.filter(p => p.draft).map(p =>
           <a key={p.id} className="project-link" href={'/projects/'+p.id+'#code'}><FolderOpen size={18}/><span>{p.title}<small>项目文件</small></span></a>)}
           {!projects.some(p => p.draft) && <div className="empty">构建项目后可以在这里浏览文件。</div>}</div>

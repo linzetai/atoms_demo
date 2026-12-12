@@ -156,3 +156,13 @@ body {font-size:14px;line-height:1.5}
 .sidebar nav {margin-bottom:12px}
 .sidebar .workspace {background:transparent}
 @media (max-width:750px){.sidebar nav {margin-bottom:0}}
+.folder-nav {display:grid;gap:2px;padding:4px;max-height:30vh;overflow:auto}
+.folder-nav small {padding:4px}
+.folder-nav :is(button,a) {display:flex;align-items:center;gap:6px;padding:6px 8px;text-align:left;border-radius:8px;overflow-wrap:anywhere}
+.folder-nav :is(button,a):hover,.folder-nav a[aria-current] {background:var(--selected)}
+.folder-nav form {display:flex}
+.folder-nav input {min-width:0;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+.project-actions {flex-wrap:wrap}
+.project-actions select {max-width:100%;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.rail .folder-nav {display:none}
+@media(max-width:750px){.folder-nav {grid-column:1/-1;display:flex;align-items:center;overflow:auto;padding:0}.folder-nav :is(button,a){white-space:nowrap}}

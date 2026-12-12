@@ -35,6 +35,10 @@ test('原匿名项目认领后可跨浏览器读写，恢复码撤销旧会话',
   const other = browser()
   const initial = await original('/home')
   const {id} = await original('/projects',{template:initial.example.id})
+  const folder = await original('/folders',{name:'读书应用'})
+  await original('/projects/'+id+'/folder',{folder:folder.id})
+  await original('/projects/'+id+'/favorite',{saved:true})
+  assert.equal((await other('/home')).folders.length,0)
   const {url} = await original('/projects/' + id + '/publish',{})
   const publicPath = new URL(url).pathname
   const signup = await platform.artifact.inject({method:'POST',url:publicPath+'_data/registrations',
@@ -49,7 +53,11 @@ test('原匿名项目认领后可跨浏览器读写，恢复码撤销旧会话',
   assert.deepEqual(await original('/session/claim',{}),{claimed:0})
   await original('/account',{display:'新名称',theme:'light',mode:'plan'})
   await other('/session/login',details)
-  assert.equal((await other('/home')).account.display,'新名称')
+  const accountHome = await other('/home')
+  assert.equal(accountHome.account.display,'新名称')
+  assert.equal(accountHome.projects[0].favorite,1)
+  assert.equal(accountHome.projects[0].folder,folder.id)
+  assert.equal(accountHome.folders[0].name,'读书应用')
   assert.equal((await other('/projects/' + id)).publicUrl,url)
   await platform.artifact.close()
   await platform.app.close()

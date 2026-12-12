@@ -132,8 +132,14 @@ export function registerAccounts(app, db, config) {
   })
   app.post('/api/session/claim', async request => {
     const account = requireAccount(request)
-    return db.tx(() => ({claimed:db.run('UPDATE projects SET owner=?,workspace=? WHERE owner=? AND workspace IS NULL',
-      account.id, personal(account.id).id, request.guest).changes}))
+    return db.tx(() => {
+      const workspace = personal(account.id).id
+      db.run('UPDATE folders SET scope=? WHERE scope=?',workspace,request.guest)
+      const result = db.run('UPDATE projects SET owner=?,workspace=? WHERE owner=? AND workspace IS NULL',account.id,workspace,request.guest)
+      db.run('INSERT OR IGNORE INTO favorites SELECT ?,project FROM favorites WHERE actor=?',account.id,request.guest)
+      db.run('DELETE FROM favorites WHERE actor=?',request.guest)
+      return {claimed:result.changes}
+    })
   })
   return {guestCount, requireAccount}
 }

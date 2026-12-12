@@ -76,7 +76,10 @@ export function openStore(root) {
       environment TEXT NOT NULL, collection TEXT NOT NULL, visitor TEXT NOT NULL, nonce TEXT NOT NULL, value TEXT NOT NULL,
       UNIQUE(project,environment,collection,visitor,nonce));`,
     `CREATE TABLE favorites (actor TEXT NOT NULL, project TEXT NOT NULL REFERENCES projects(id),
-      PRIMARY KEY(actor,project));`
+      PRIMARY KEY(actor,project));`,
+    `CREATE TABLE folders(id TEXT PRIMARY KEY,scope TEXT NOT NULL,name TEXT NOT NULL);
+    CREATE INDEX folder_scope ON folders(scope);
+    ALTER TABLE projects ADD COLUMN folder TEXT REFERENCES folders(id);`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

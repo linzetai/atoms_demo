@@ -5,6 +5,7 @@ import {cp, mkdir} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
+import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
 import {registerPrivateData} from './private-data.mjs'
@@ -112,9 +113,11 @@ export async function createPlatform(config, override, plugins = []) {
     else db.run('DELETE FROM favorites WHERE actor=? AND project=?',request.owner,p.id)
     return {ok:true}
   })
-  const projectList = `SELECT id,title,draft,published,created,archived,
+  const listFolders = registerFolders(app,db,project)
+  const projectList = `SELECT id,title,draft,published,created,archived,folder,
     EXISTS(SELECT 1 FROM favorites WHERE actor=? AND project=projects.id) AS favorite FROM projects`
   app.get('/api/home', async request => ({
+    folders:listFolders(request),
     projects: request.workspace
       ? db.all(projectList + ' WHERE workspace=? ORDER BY created DESC', request.owner, request.workspace.id)
       : db.all(projectList + ' WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.owner, request.guest),
