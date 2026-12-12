@@ -4,6 +4,7 @@ import {mkdir, rename, rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createBuilder, prepareSource} from './build.mjs'
 import {projectRole} from './workspaces.mjs'
+import {createDeck, exportDeck, slideTheme} from './slides/deck.mjs'
 import {fixtureGenerate} from './fixture.mjs'
 import {previewTarget} from './design.mjs'
 import {createPiGenerator} from './pi.mjs'
@@ -107,7 +108,10 @@ export function createRuns(db, config, override, credits) {
         .reverse().map(item => ({...item, text: item.text.slice(0, 5000)}))
       const target = db.get("SELECT text FROM events WHERE run=? AND kind='viewport' LIMIT 1",run.id)
       const viewport = target ? JSON.parse(target.text) : null
-      const note = (await generate({run, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
+      const theme=slideTheme(db.get('SELECT deck_style FROM projects WHERE id=?',run.project).deck_style)
+      const deck=theme && run.kind==='build' ? await createDeck({config,run,dir:source,signal,emit,theme}) : null
+      const note=deck ? '已完成《'+deck.title+'》，共 '+deck.slides.length+' 页。可逐页预览，也可下载可编辑的 PowerPoint 文件。'
+        : (await generate({run, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
       signal.throwIfAborted()
       if (run.kind === 'plan') {
         db.tx(() => {
@@ -117,6 +121,7 @@ export function createRuns(db, config, override, credits) {
         })
       } else {
         await build(source, out, signal, emit)
+        if (deck) {emit('build','导出 PowerPoint 演示文稿');await exportDeck(deck,out)}
         signal.throwIfAborted()
         snapshot = join(snapshots, run.id)
         await mkdir(snapshots, {recursive: true})

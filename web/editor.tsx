@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, Sparkles, Zap} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Sparkles, Zap} from 'lucide-react'
 import {Drawer,useCompact,useCompactToolbar} from './mobile'
 import {ComposerTools,ReferenceChips,themes,useComposerReferences} from './composer-tools'
 import {RunProgress} from './run-progress'
@@ -38,6 +38,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const [selection, setSelection] = useState<Selection>()
   const [nav, setNav] = useState('#/')
   const [frameKey, setFrameKey] = useState(0)
+  const [deckFull,setDeckFull]=useState(false)
+  const deckPanel=useRef<HTMLElement>(null)
   const [frameError, setFrameError] = useState('')
   const [prompt, setPrompt] = useState('')
   const [queueOpen,setQueueOpen] = useState(false)
@@ -112,6 +114,18 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   },[events.length, project?.messages.length, running])
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
   useDataBridge(frame,'preview',version?.id ?? '',version?.ticket)
+  const slidePages=version?.presentation ? version.routes : []
+  const slideIndex=Math.max(0,slidePages.findIndex(p=>p.path===nav))
+  const flipSlide=(index:number)=>{
+    const target=slidePages[index]
+    if(target){setNav(target.path);sendFrame({type:'atoms:navigate',path:target.path})}
+  }
+  useEffect(()=>{
+    const full=()=>setDeckFull(Boolean(document.fullscreenElement))
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setDeckFull(false)}
+    document.addEventListener('fullscreenchange',full);window.addEventListener('keydown',escape)
+    return ()=>{document.removeEventListener('fullscreenchange',full);window.removeEventListener('keydown',escape)}
+  },[])
   const versionRoute = version ? route + '/versions/' + version.id : ''
   useEffect(() => {
     if (panel !== '代码' || !versionRoute) return
@@ -265,6 +279,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
             </div>}
             </>}/>
           })}
+          {!!slidePages.length && version && <a className="deck-delivery" href={'/api'+versionRoute+'/presentation'} download><Presentation size={25}/><span><strong>{project.title}.pptx</strong><small>{slidePages.length} 页 · PowerPoint</small></span><Download size={16}/></a>}
           {plan && <div className="plan-card"><strong>构建方案</strong>
             <textarea aria-label="修订计划" readOnly={!canEdit} value={planEdit?.id === plan.id ? planEdit.text : plan.text}
               onChange={e => setPlanEdit({id:plan.id,text:e.target.value})}/>
@@ -298,14 +313,22 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
         </form>}
         {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
       </section>
-      <section className="artifact-panel">
+      <section ref={deckPanel} className={'artifact-panel'+(deckFull?' deck-full':'')}>
         {panel === '预览' && (version ? <>
           <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><PreviewFrame key={version.id + ':' + frameKey} version={version} route={nav} frame={frame}
-              onLoad={() => selecting && sendFrame({type:'atoms:select',enabled:true,mode:selecting})}/>
+              onLoad={() => {if(project.deck_style)sendFrame({type:'atoms:deck-controls'});if(selecting)sendFrame({type:'atoms:select',enabled:true,mode:selecting})}}/>
             {!compact && designActions && <div className="design-tools" role="toolbar" aria-label="设计工具">{designActions}
               {selecting && <span>{selecting === 'text' ? '点击要修改的文本' : '点击要修改的元素'}</span>}
             </div>}
           </div>
+          {!!slidePages.length && <div className="deck-controls" role="toolbar" aria-label="幻灯片播放">
+            <button aria-label="上一张幻灯片" disabled={!slideIndex} onClick={()=>flipSlide(slideIndex-1)}><ChevronLeft size={18}/></button>
+            <span aria-live="polite">{slideIndex+1} / {slidePages.length}</span>
+            <button aria-label="下一张幻灯片" disabled={slideIndex===slidePages.length-1} onClick={()=>flipSlide(slideIndex+1)}><ChevronRight size={18}/></button>
+            <button aria-label={deckFull?'退出全屏':'全屏模式预览'} onClick={()=>{
+              if(deckFull){setDeckFull(false);if(document.fullscreenElement)void document.exitFullscreen()}
+              else {setDeckFull(true);void deckPanel.current?.requestFullscreen?.().catch(()=>{})}
+            }}><Maximize size={16}/></button></div>}
           {frameError && <p className="error">预览错误 · {frameError}</p>}
         </> : <div className={'preview-empty' + (running ? ' building' : '')}><div className="hero-mark"><Zap size={21}/></div><h2>{running ? '智能体正在工作' : '预览区'}</h2><p>第一个可运行版本会出现在这里。</p></div>)}
         {panel === '代码' && <div className="code-panel">{liveCode ? <><div className="file-list"><strong>正在写入</strong><span>{liveSource.text.split('\n',1)[0]}</span></div><div className="source-code"><pre>{liveSource.text.slice(liveSource.text.indexOf('\n')+1)}</pre></div></> : version ?

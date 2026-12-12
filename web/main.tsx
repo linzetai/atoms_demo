@@ -11,6 +11,8 @@ import {WorkspacePicker} from './workspaces'
 import {AppView} from './app-view'
 import {AccountFooter,Profile} from './account-menu'
 import {Settings} from './settings'
+import {SlideFan,SlideGallery,type SlideTheme} from './slide-gallery'
+import './slides.css'
 import './style.css'
 import './surfaces.css'
 import './account.css'
@@ -81,6 +83,8 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     } catch (e) {setError((e as Error).message)}
     finally {setPending(false)}
   }
+  const slides=page==='幻灯片'
+  const [slideTheme,setSlideTheme]=useState<SlideTheme|null>(null)
   const starter = page === '游戏' || page === '幻灯片'
   const ready = !!home && canEdit && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const listed = (archived ? all.filter(item => item.archived) : projects)
@@ -155,28 +159,28 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         <button className="icon-button" aria-label="关闭游戏推荐" onClick={()=>{sessionStorage.setItem('game-banner-dismissed','1');setShowGameLink(false)}}><X size={15}/></button>
       </div>}
       <div className="dash-top">{compact && <button className="icon-button" aria-label="菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button>}<span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && home.account?.show_balance!==0 && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
-      {(page === '首页' || starter) && <section className={'hero'+(page === '游戏' ? ' game-hero' : '')}>
+      {(page === '首页' || starter) && <section className={'hero'+(page === '游戏' ? ' game-hero' : slides ? ' slide-hero' : '')}>
         <div className="hero-content">
-          <img className="team-portrait" src="/team.png" alt=""/>
-          <h1>{starter ? '你想创建什么'+page+'？' : '你的下一个产品从这里开始'+(home?.account ? '，'+home.account.display : '')+'。'}</h1>
+          {slides ? <SlideFan/> : <img className="team-portrait" src="/team.png" alt=""/>}
+          <h1>{slides ? '你想创建什么样的幻灯片？' : starter ? '你想创建什么'+page+'？' : '你的下一个产品从这里开始'+(home?.account ? '，'+home.account.display : '')+'。'}</h1>
           {page === '游戏' && snake && <div className="game-intro">{showGame && <iframe title="贪吃蛇试玩" sandbox="allow-scripts" src={snake.url+'#/mini'}/>}
             <button onClick={() => setShowGame(!showGame)}>{showGame ? '收起试玩' : '展开试玩'}</button></div>}
           <form className="composer hero-composer" onSubmit={e => {
             e.preventDefault()
             if (!ready) return
-            const request=refs.compose(starter ? prompt+'\n产物类型：'+page : prompt)
+            const request=refs.compose(starter && !slides ? prompt+'\n产物类型：'+page : prompt)
             if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
-            void create({mode,prompt:request})
+            void create({mode,prompt:request,...(slides ? {productType:'slides',slideTheme:slideTheme?.id.startsWith('custom-')?slideTheme:slideTheme?.id} : {})})
           }}>
-            <ReferenceChips refs={refs}/>
-            <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
+            {slides && slideTheme && <button type="button" className="slide-chip" aria-label="删除模板" onClick={()=>setSlideTheme(null)}><Presentation size={14}/>{slideTheme.name} ×</button>}<ReferenceChips refs={refs}/>
+            <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={slides ? '描述演示主题、受众和页数' : page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
             <div className="compose-actions">
-              <ComposerTools home refs={refs}/>
+              <ComposerTools home refs={refs}/>{slides && <span className="slide-mode">幻灯片</span>}
               <span className="heading-spacer"/><ModePicker mode={mode} onChange={setMode}/>
               <button className="send" aria-label="开始" disabled={!ready}><ArrowUp size={18}/></button>
             </div>
           </form>
-          <div className="starter-links">{starter ? <><a href="/">返回首页</a>
+          <div className="starter-links">{slides ? null : starter ? <><a href="/">返回首页</a>
             <button onClick={() => {setPrompt(page === '游戏' ? '做一个中文贪吃蛇网页游戏，支持方向键、触屏方向按钮、暂停、重开和分数。' : '制作一个可用方向键翻页的产品发布演示文稿，包含封面、用户需求、解决方案和总结。');document.getElementById('idea')?.focus()}}>使用{page === '游戏' ? '贪吃蛇' : '产品发布'}示例需求</button></>
             : <><a href="/slides"><Presentation size={15}/>幻灯片</a><a href="/game"><Gamepad2 size={15}/>游戏</a></>}</div>
         </div>
@@ -186,11 +190,11 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         {page === '首页' ? <div className="library-head"><div className="pill-tabs">{['发现','项目','模板'].map(item =>
           <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
           <a className="quiet" href={tab === '项目' ? '/my-projects' : tab === '模板' ? '/templates' : '/discover'}>查看全部<ChevronRight size={14}/></a></div>
-          : <h2>{folder?.name ?? (page === '游戏' ? '游戏示例' : page)}</h2>}
+          : slides ? null : <h2>{folder?.name ?? (page === '游戏' ? '游戏示例' : page)}</h2>}
         {isLibraryPage && <div className="resource-nav"><div className="pill-tabs">
           <a href="/discover" aria-current={page !== '模板' ? 'page' : undefined}>发现</a><a href="/templates" aria-current={page === '模板' ? 'page' : undefined}>模板</a></div>
           <nav aria-label="资源分类">{['全部','网站','游戏','已保存'].map(name => <a className="quiet" key={name} aria-current={resourceFilter === name ? 'page' : undefined} href={location.pathname+'?filter='+encodeURIComponent(name)}>{name}</a>)}</nav></div>}
-        {page === '项目' || (page === '首页' && tab === '项目') ? list : example ? <>
+        {slides ? <SlideGallery onPick={theme=>{setSlideTheme(theme);document.getElementById('idea')?.focus()}}/> : page === '项目' || (page === '首页' && tab === '项目') ? list : example ? <>
           <div className="example-toolbar"><a className="quiet" href="/discover"><ArrowLeft size={16}/>返回发现</a><span className="heading-spacer"/>
             <a className="quiet" href={example.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/>在浏览器中打开</a>
             <button className="quiet" onClick={() => void navigator.clipboard.writeText(location.href).then(() => setNotice('链接已复制')).catch(() => setNotice(location.href))}><Copy size={15}/>复制链接</button>

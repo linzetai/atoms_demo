@@ -6,6 +6,7 @@ import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
 import {registerGitHub} from './github.mjs'
+import {slideTheme} from './slides/deck.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
@@ -84,10 +85,10 @@ export async function createPlatform(config, override, plugins = []) {
     if (total >= 12 || pending >= 6 || all.total >= config.dailyLimit) throw failure(429, '生成额度或队列达到上限，请稍后再试')
   }
   const previewUrl = (v, request) => `${config.artifactOrigin}/preview/${v.id}/${preview.issue(request,v)}/`
-  const makeProject = (request, title) => {
+  const makeProject = (request, title, deckStyle=null) => {
     if (request.workspace?.role === 'viewer') throw failure(403, '查看者不能创建项目')
     const id = uuid()
-    db.run('INSERT INTO projects(id,owner,title,created,workspace) VALUES(?,?,?,?,?)', id, request.workspace?.owner ?? request.owner, title, Date.now(), request.workspace?.id ?? null)
+    db.run('INSERT INTO projects(id,owner,title,created,workspace,deck_style) VALUES(?,?,?,?,?,?)', id, request.workspace?.owner ?? request.owner, title, Date.now(), request.workspace?.id ?? null, deckStyle)
     return db.get('SELECT * FROM projects WHERE id=?', id)
   }
   const projectData = async (p,request) => {
@@ -101,7 +102,7 @@ export async function createPlatform(config, override, plugins = []) {
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
-      return {...v, previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+      return {...v, presentation:!!p.deck_style && existsSync(join(runs.distDir(v.source),'presentation.pptx')), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
         ticket:preview.issue(request,v),routes:info.routes}
     }))
     return {...snapshot, versions:summaries}
@@ -196,8 +197,10 @@ export async function createPlatform(config, override, plugins = []) {
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return credits.once(request, () => {
       generationReady(request.owner)
+      const style=request.body?.productType==='slides' ? (request.body.slideTheme ?? 'folio') : null
+      if (style!==null && !slideTheme(style)) throw failure(400,'无效的幻灯片模板')
       const subject = prompt.split(/[。！？!?\n]/u).find(part => part.trim())?.trim() ?? prompt
-      const p = makeProject(request, (subject.replace(/^(?:请)?(?:做|开发|创建|制作)一个\s*/u, '') || subject).slice(0,36))
+      const p = makeProject(request, (subject.replace(/^(?:请)?(?:做|开发|创建|制作)一个\s*/u, '') || subject).slice(0,36),typeof style==='object' && style!==null ? JSON.stringify(slideTheme(style)) : style)
       return {id: p.id, runId: runs.enqueue(p, kind, prompt, {request})}
     })
   })

@@ -1,0 +1,8 @@
+[
+ {"id":"folio","name":"简洁极简风幻灯片","label":"Field Notes","category":"商务","bg":"EEECE1","ink":"25382D","accent":"91A58E","style":"editorial"},
+ {"id":"studio","name":"现代简约创意活动","label":"Open Studio","category":"文化与活动","bg":"FEF0C8","ink":"35273E","accent":"F2A2AD","style":"orbit"},
+ {"id":"portfolio","name":"灰调设计作品集","label":"Selected Works","category":"作品集","bg":"DFE2E1","ink":"182E38","accent":"92ABB7","style":"grid"},
+ {"id":"launch","name":"品牌发布简报","label":"Brand Review","category":"市场营销","bg":"E4EBFF","ink":"203171","accent":"6488ED","style":"orbit"},
+ {"id":"classroom","name":"教学与工作坊","label":"Workshop","category":"教育","bg":"E3EDDD","ink":"264436","accent":"98BA73","style":"grid"},
+ {"id":"night","name":"深色研究报告","label":"Research Notes","category":"信息图表","bg":"1D2333","ink":"EDF1FB","accent":"909DF2","style":"editorial"}
+]

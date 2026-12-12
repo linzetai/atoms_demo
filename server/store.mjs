@@ -93,7 +93,11 @@ export function openStore(root) {
     ALTER TABLE invites ADD COLUMN email TEXT;
     ALTER TABLE accounts ADD COLUMN completion_sound TEXT NOT NULL DEFAULT 'off';`,
     `CREATE TABLE github_connections (account TEXT NOT NULL REFERENCES accounts(id), workspace TEXT NOT NULL REFERENCES workspaces(id),
-      metadata TEXT NOT NULL, credential TEXT, updated INTEGER NOT NULL, PRIMARY KEY(account,workspace));`
+      metadata TEXT NOT NULL, credential TEXT, updated INTEGER NOT NULL, PRIMARY KEY(account,workspace));`,
+    `ALTER TABLE projects ADD COLUMN deck_style TEXT;
+    UPDATE projects SET deck_style='folio' WHERE
+      (SELECT text FROM messages WHERE project=projects.id AND role='user' ORDER BY id LIMIT 1) LIKE '%'
+      || char(10) || '产物类型：幻灯片%';`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

@@ -44,7 +44,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
   app.post('/api/projects/:id/versions/:version/clone', async request => {
     const p = project(request)
     const v = getVersion(p, request.params.version)
-    const target = makeProject(request, (p.title + ' · 副本').slice(0, 80))
+    const target = makeProject(request, (p.title + ' · 副本').slice(0, 80),p.deck_style)
     const id = uuid()
     try {
       await cp(runs.sourceDir(v.source), runs.sourceDir(id), {recursive: true})
@@ -59,6 +59,18 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
       db.run('DELETE FROM projects WHERE id=?', target.id)
       throw error
     }
+  })
+  app.get('/api/projects/:id/versions/:version/presentation', async (request, reply) => {
+    const p=project(request)
+    const version=getVersion(p,request.params.version)
+    if (!p.deck_style) throw failure(404,'此版本没有演示文稿')
+    const bytes=await readFile(join(runs.distDir(version.source),'presentation.pptx')).catch(error=>{
+      if(error.code==='ENOENT') throw failure(404,'此历史版本没有 PowerPoint 文件')
+      throw error
+    })
+    return reply.type('application/vnd.openxmlformats-officedocument.presentationml.presentation')
+      .header('Content-Disposition',"attachment; filename=presentation.pptx; filename*=UTF-8''"+encodeURIComponent(p.title+'.pptx'))
+      .send(bytes)
   })
   app.get('/api/projects/:id/versions/:version/export', async (request, reply) => {
     const v = getVersion(project(request), request.params.version)
