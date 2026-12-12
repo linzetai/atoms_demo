@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {unzipSync,strFromU8} from 'fflate'
-import {createDeck,exportDeck,ratios,slideTheme} from '../server/slides/deck.mjs'
+import {createDeck,deckIssue,exportDeck,ratios,slideTheme} from '../server/slides/deck.mjs'
 
 test('五种演示画幅和四个页数区间贯穿逐页内容与 PowerPoint',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'forma-deck-'))
@@ -25,4 +25,11 @@ test('五种演示画幅和四个页数区间贯穿逐页内容与 PowerPoint',a
   }
   assert.equal(slideTheme({theme:'studio',ratio:'2:7',range:'30+'}),undefined)
   assert.equal(slideTheme({theme:'studio',ratio:'1:1',range:'1000+'}),undefined)
+})
+
+test('检查演示标题中的步骤数与实际可见要点',()=>{
+  const slide={title:'两小时，四步走',points:['暖场','共读','总结']}
+  assert.match(deckIssue({slides:[slide]},[1,10],1),/步骤数/)
+  slide.points.splice(2,0,'讨论')
+  assert.equal(deckIssue({slides:[slide]},[1,10],1),'')
 })
