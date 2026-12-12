@@ -6,8 +6,8 @@
   --ink: light-dark(rgb(12 12 12 / 95%), rgb(255 255 255 / 95%));
   --muted: light-dark(rgb(12 12 12 / 55%), rgb(255 255 255 / 60%));
   --line: light-dark(rgb(12 12 12 / 12%), rgb(255 255 255 / 16%));
-  --canvas: light-dark(#f6f6f6, #232324);
-  --sidebar: light-dark(#ebebea, #171717);
+  --canvas: light-dark(#f8f8f6, #232324);
+  --sidebar: light-dark(#f3f3f0, #171717);
   --paper: light-dark(#fff, #353536);
   --hover: light-dark(rgb(12 12 12 / 4%), rgb(255 255 255 / 8%));
   --selected: light-dark(rgb(12 12 12 / 6%), rgb(255 255 255 / 12%));

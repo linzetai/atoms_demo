@@ -60,6 +60,7 @@ export function createPiGenerator({apiKey, modelId, baseUrl, root}) {
         const target = sourceFile(dir, path)
         await mkdir(dirname(target), {recursive: true})
         await writeFile(target, text)
+        emit('source', path + '\n' + text.slice(0,6000))
         return '已保存 ' + path
       }),
       tool('build_app', '使用固定的离线环境验证构建', {}, async () => {

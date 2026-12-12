@@ -105,10 +105,19 @@ export async function createPlatform(config, override, plugins = []) {
 
   app.get('/api/health', async () => ({ok: true}))
   app.get('/api/app-view', async () => ({artifactOrigin:config.artifactOrigin}))
+  app.post('/api/projects/:id/favorite', async request => {
+    const p = project(request, 'viewer')
+    if (typeof request.body?.saved !== 'boolean') throw failure(400, '请选择收藏状态')
+    if (request.body.saved) db.run('INSERT OR IGNORE INTO favorites VALUES(?,?)',request.owner,p.id)
+    else db.run('DELETE FROM favorites WHERE actor=? AND project=?',request.owner,p.id)
+    return {ok:true}
+  })
+  const projectList = `SELECT id,title,draft,published,created,archived,
+    EXISTS(SELECT 1 FROM favorites WHERE actor=? AND project=projects.id) AS favorite FROM projects`
   app.get('/api/home', async request => ({
     projects: request.workspace
-      ? db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace=? ORDER BY created DESC', request.workspace.id)
-      : db.all('SELECT id,title,draft,published,created,archived FROM projects WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.guest),
+      ? db.all(projectList + ' WHERE workspace=? ORDER BY created DESC', request.owner, request.workspace.id)
+      : db.all(projectList + ' WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.owner, request.guest),
     account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
     credits:credits.summary(request),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
@@ -135,7 +144,8 @@ export async function createPlatform(config, override, plugins = []) {
     const kind = request.body?.mode === 'plan' ? 'plan' : 'build'
     return credits.once(request, () => {
       generationReady(request.owner)
-      const p = makeProject(request, prompt.replace(/\s+/g, ' ').slice(0, 36))
+      const subject = prompt.split(/[。！？!?\n]/u).find(part => part.trim())?.trim() ?? prompt
+      const p = makeProject(request, (subject.replace(/^(?:请)?(?:做|开发|创建|制作)一个\s*/u, '') || subject).slice(0,36))
       return {id: p.id, runId: runs.enqueue(p, kind, prompt, {request})}
     })
   })
@@ -264,6 +274,9 @@ export async function createPlatform(config, override, plugins = []) {
     await app.register(fastifyStatic, {root: config.webRoot, wildcard: false})
     app.get('/projects/:id', (_request, reply) => reply.sendFile('index.html'))
     app.get('/app-view', (_request, reply) => reply.header('Content-Security-Policy',"frame-ancestors 'none'").sendFile('index.html'))
+    for (const path of ['/game','/slides','/my-projects','/resources','/discover','/templates','/discover/reading-club']) {
+      app.get(path, (_request,reply) => reply.sendFile('index.html'))
+    }
     app.get('/settings', (_request, reply) => reply.sendFile('index.html'))
   }
   app.addHook('onClose', async () => { await runs.close(); db.close() })

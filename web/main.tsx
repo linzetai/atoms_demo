@@ -1,13 +1,15 @@
 import {applyTheme} from './theme'
 import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowLeft, ArrowUp, ArrowUpRight, BookOpen, Boxes, Compass, FolderOpen, LayoutGrid, ListChecks, Plus, ScanLine, Sparkles, Zap} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, Compass, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Plus, Star, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, type Home} from './api'
+import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
 import {AppView} from './app-view'
 import {Settings} from './settings'
 import './style.css'
+import './surfaces.css'
 
 function Logo() {
   return <a href="/" className="brand"><span><Boxes size={20}/></span>Forma</a>
@@ -25,12 +27,17 @@ function App() {
 
 function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const [tab, setTab] = useState('发现')
-  const [page, setPage] = useState('首页')
+  const paths: Record<string,string> = {'/':'首页','/game':'游戏','/slides':'幻灯片','/my-projects':'项目','/resources':'资源','/discover':'发现','/templates':'模板','/discover/reading-club':'城市读书会'}
+  const page = paths[location.pathname] ?? '首页'
+  const [collapsed,setCollapsed] = useState(sessionStorage.getItem('sidebar') === 'collapsed')
+  const [filter,setFilter] = useState('全部')
+  const [query,setQuery] = useState('')
+  const [notice,setNotice] = useState('')
   const [mode, setMode] = useState<string>(home?.account?.mode ?? 'build')
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setPrompt] = useState(new URLSearchParams(location.search).get('prompt')?.slice(0,8000) ?? '')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [example, setExample] = useState(false)
+  const example = page === '城市读书会'
   const create = useCallback(async (body: object) => {
     setPending(true)
     setError('')
@@ -58,9 +65,15 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     } catch (e) {setError((e as Error).message)}
     finally {setPending(false)}
   }
-  const listed = archived ? all.filter(item => item.archived) : projects
+  const starter = page === '游戏' || page === '幻灯片'
+  const ready = !!home && canEdit && !pending && !!prompt.trim()
+  const listed = (archived ? all.filter(item => item.archived) : projects)
+    .filter(item => (filter !== '已收藏' || item.favorite) && item.title.toLowerCase().includes(query.trim().toLowerCase()))
   const list = <>
-    <button className="quiet" onClick={() => setArchived(!archived)}>{archived ? '查看进行中的项目' : '查看已归档项目'}</button>
+    <div className="project-filters"><div className="pill-tabs">{['全部','已收藏'].map(name =>
+      <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}</div>
+      <label className="search-field"><Search size={15}/><input aria-label="搜索项目" placeholder="搜索项目" value={query} onChange={e => setQuery(e.target.value)}/></label>
+    <button className="quiet" onClick={() => setArchived(!archived)}>{archived ? '查看进行中的项目' : '查看已归档项目'}</button></div>
     <div className="project-grid">{listed.length ? listed.map(project =>
       <div className="project-card" key={project.id}>
         <a className="project-link" href={'/projects/' + project.id}>
@@ -68,7 +81,8 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           <small>{project.archived ? '已归档' : project.published ? '已发布' : project.draft ? '草稿' : '项目'}</small></span>
           <ArrowUpRight className="project-arrow" size={17}/>
         </a>
-        {canEdit && <div className="project-actions">{project.archived
+        <div className="project-actions"><button className="quiet" aria-label={(project.favorite ? '取消收藏 ' : '收藏 ') + project.title} aria-pressed={!!project.favorite} disabled={pending}
+          onClick={() => void mutateProject(project.id,'favorite',{saved:!project.favorite})}><Star size={15} fill={project.favorite ? 'currentColor' : 'none'}/></button>{canEdit && (project.archived
           ? <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'restore-project',{})}>恢复项目</button>
           : editing === project.id ? <form className="settings-actions" onSubmit={e => {
             e.preventDefault()
@@ -76,58 +90,72 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           }}><input aria-label="项目名称" name="title" defaultValue={project.title} maxLength={80} required/>
             <button className="quiet" disabled={pending}>保存</button></form>
           : <><button className="quiet" onClick={() => setEditing(project.id)}>重命名</button>
-            <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'archive',{})}>归档</button></>}
-        </div>}
-      </div>) : <div className="empty">{archived ? '还没有归档项目。' : '创建应用后，你可以在这里重新打开它。'}</div>}</div>
+            <button className="quiet" disabled={pending} onClick={() => void mutateProject(project.id,'archive',{})}>归档</button></>)}
+        </div>
+      </div>) : <div className="empty">{query ? '没有匹配的项目。' : filter === '已收藏' ? '还没有收藏的项目。' : archived ? '还没有归档项目。' : '创建应用后，你可以在这里重新打开它。'}</div>}</div>
   </>
-  return <div className="dashboard">
+  function toggleSidebar() {
+    sessionStorage.setItem('sidebar',collapsed ? 'expanded' : 'collapsed')
+    setCollapsed(!collapsed)
+  }
+  const ideas = ['读书会报名应用','可筛选的费用清单','带优先级的待办看板']
+  return <div className={'dashboard' + (collapsed ? ' rail' : '')}>
     <aside className="sidebar">
-      <Logo/>
+      <div className="brand-row"><Logo/><button className="icon-button sidebar-toggle" aria-label={collapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       <WorkspacePicker home={home}/>
-      <button className="new-button" disabled={!canEdit} onClick={() => {setPage('首页'); setExample(false); setTimeout(() => document.getElementById('idea')?.focus(), 0)}}><Plus size={17}/> 新建项目</button>
       <nav aria-label="侧边导航">
-        {[[LayoutGrid, '首页'], [FolderOpen, '我的项目'], [Compass, '发现']].map(([Icon, name]) =>
-          <button aria-current={page === name ? 'page' : undefined} className={page === name ? 'current' : ''} key={String(name)} onClick={() => {setPage(String(name)); setExample(false)}}>{typeof Icon !== 'string' && <Icon size={17}/>} {String(name)}</button>)}
+        {[[House,'首页','/'],[Library,'资源','/resources'],[FolderOpen,'项目','/my-projects'],[Compass,'发现','/discover']].map(([Icon,name,path]) =>
+          <a aria-current={page === name ? 'page' : undefined} href={String(path)} key={String(name)} title={String(name)}>{typeof Icon !== 'string' && <Icon size={17}/>}<span>{String(name)}</span></a>)}
       </nav>
-      {projects.length > 0 && <div className="recents"><small>最近打开</small>{projects.slice(0, 5).map(p =>
-        <a href={'/projects/' + p.id} key={p.id}><FolderOpen size={14}/>{p.title}</a>)}</div>}
+      <div className="recents"><div className="recent-head"><small>最近</small>
+      <button className="icon-button new-project" aria-label="新建项目" title="新建项目" disabled={!canEdit} onClick={() => {
+        if (page !== '首页') location.assign('/#idea')
+        else document.getElementById('idea')?.focus()
+      }}><Plus size={16}/></button>
+      </div>{projects.slice(0,5).map(p => <a href={'/projects/'+p.id} key={p.id}>{p.title}</a>)}</div>
       <a className="sidebar-foot" aria-label="账户设置" href="/settings"><span className="avatar personal">{home?.account?.display.slice(0,1) ?? '访'}</span><span><strong>{home?.account?.display ?? '登录或注册'}</strong><small>{home?.account ? '账户设置' : '跨设备访问项目'}</small></span></a>
     </aside>
     <main className="dashboard-body">
-      <div className="dash-top"><span>{page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
-      {page === '首页' && <section className="hero">
+      <div className="dash-top"><span>{page === '首页' ? '' : page}</span><div className="settings-actions">{home?.credits && <a className="quiet balance-link" href="/settings#credits">{home.credits.available} 积分</a>}{home?.mode === 'fixture' && <span className="badge">测试适配器</span>}</div></div>
+      {(page === '首页' || starter) && <section className="hero">
         <div className="hero-content">
-          <div className="hero-mark"><Sparkles size={24} strokeWidth={1.7}/></div>
-          <h1>今天想做一个什么应用？</h1>
-          <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); void create({mode,prompt})}}>
-            <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="例如，做一个读书会报名应用，包含活动列表、详情和报名表…"/>
+          <img className="team-portrait" src="/team.png" alt=""/>
+          <h1>{starter ? '你想创建什么'+page+'？' : '你的下一个产品从这里开始'+(home?.account ? '，'+home.account.display : '')+'。'}</h1>
+          <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); if (ready) void create({mode,prompt:starter ? '制作'+page+'：'+prompt : prompt})}}>
+            <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder="让智能体团队实现你的想法"/>
             <div className="compose-actions">
-              <div className="segmented">
-                <button type="button" aria-pressed={mode === 'build'} className={mode === 'build' ? 'selected' : ''} onClick={() => setMode('build')}><Zap size={15}/>构建</button>
-                <button type="button" aria-pressed={mode === 'plan'} className={mode === 'plan' ? 'selected' : ''} onClick={() => setMode('plan')}><ListChecks size={15}/>计划</button>
-              </div>
-              <button className="send" aria-label="开始" disabled={pending || !prompt.trim() || !home || !canEdit}><ArrowUp size={18}/></button>
+              <Popup label="更多" trigger={<><Plus size={16}/>更多</>}>{ideas.map(text =>
+                <button type="button" key={text} onClick={() => {setPrompt('做一个'+text); document.getElementById('idea')?.focus()}}>{text}</button>)}</Popup>
+              <span className="heading-spacer"/><ModePicker mode={mode} onChange={setMode}/>
+              <button className="send" aria-label="开始" disabled={!ready}><ArrowUp size={18}/></button>
             </div>
           </form>
-          <div className="suggestions">
-            {['读书会报名应用', '可筛选的费用清单', '带优先级的待办看板'].map(text => <button key={text} onClick={() => {setPrompt('做一个' + text); document.getElementById('idea')?.focus()}}>{text}</button>)}
-          </div>
+          <div className="starter-links">{starter ? <><a href="/">返回首页</a>
+            <button onClick={() => {setPrompt(page === '游戏' ? '做一个中文贪吃蛇网页游戏，支持方向键、触屏方向按钮、暂停、重开和分数。' : '制作一个可用方向键翻页的产品发布演示文稿，包含封面、用户需求、解决方案和总结。');document.getElementById('idea')?.focus()}}>使用{page === '游戏' ? '贪吃蛇' : '产品发布'}示例需求</button></>
+            : <><a href="/slides"><Presentation size={15}/>幻灯片</a><a href="/game"><Gamepad2 size={15}/>游戏</a></>}</div>
         </div>
       </section>}
       <section className="library">
         {(error || initialError) && <p className="error" role="alert">{error || initialError}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}</p>}
-        {page === '首页' ? <div className="tabs library-tabs">{['发现','我的项目','模板'].map(item =>
-          <button key={item} className={tab === item ? 'selected' : ''} onClick={() => {setTab(item); setExample(false)}}>{item}</button>)}</div>
+        {page === '首页' ? <div className="library-head"><div className="pill-tabs">{['发现','项目','模板'].map(item =>
+          <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
+          <a className="quiet" href={tab === '项目' ? '/my-projects' : tab === '模板' ? '/templates' : '/discover'}>查看全部<ChevronRight size={14}/></a></div>
           : <h2>{page}</h2>}
-        {page === '我的项目' || (page === '首页' && tab === '我的项目') ? list : example && home ? <>
-          <div className="example-toolbar"><button className="quiet" onClick={() => setExample(false)}><ArrowLeft size={16}/>返回</button>
-            <strong>城市读书会</strong><button className="primary" disabled={pending || !canEdit} onClick={() => void create({template: home.example.id})}>克隆为项目</button></div>
+        {page === '资源' ? <div className="project-grid">{projects.filter(p => p.draft).map(p =>
+          <a key={p.id} className="project-link" href={'/projects/'+p.id+'#code'}><FolderOpen size={18}/><span>{p.title}<small>项目文件</small></span></a>)}
+          {!projects.some(p => p.draft) && <div className="empty">构建项目后可以在这里浏览文件。</div>}</div>
+        : page === '项目' || (page === '首页' && tab === '项目') ? list : example && home ? <>
+          <div className="example-toolbar"><a className="quiet" href="/discover"><ArrowLeft size={16}/>返回发现</a><span className="heading-spacer"/>
+            <a className="quiet" href={home.example.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/>在浏览器中打开</a>
+            <button className="quiet" onClick={() => void navigator.clipboard.writeText(location.href).then(() => setNotice('链接已复制')).catch(() => setNotice(location.href))}><Copy size={15}/>复制链接</button>
+            <button className="primary" disabled={pending || !canEdit} onClick={() => void create({template: home.example.id})}>克隆为项目</button></div>
+          {notice && <p role="status">{notice}</p>}
           <iframe className="example-frame" title="发现应用预览" sandbox="allow-scripts allow-forms" src={home.example.url}/>
         </> : <div className="discover">
-          <button className="discover-card" onClick={() => home && (tab === '模板' && page === '首页' ? canEdit && void create({template: home.example.id}) : setExample(true))}>
-            <div className="cover"><div className="cover-window"><span className="cover-icon"><BookOpen size={29}/></span><span>城市读书会</span><span className="cover-line"/><span className="cover-line short"/></div><div className="cover-bubble"><ScanLine size={24}/></div></div>
+          <a className="discover-card" href="/discover/reading-club">
+            <img className="app-cover" src="/reading-club.jpg" alt=""/>
             <div className="discover-title"><span><strong>城市读书会</strong><small>活动展示与报名</small></span><ArrowUpRight size={18}/></div>
-          </button>
+          </a>
         </div>}
       </section>
     </main>

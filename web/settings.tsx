@@ -6,7 +6,7 @@ import {WorkspaceSettings} from './workspaces'
 import {api, type Home} from './api'
 
 export function Settings({home}: {home?: Home}) {
-  const account = home?.account
+  const [account,setAccount] = useState(home?.account)
   const [section,setSection] = useState(location.hash.slice(1) || 'account')
   useEffect(() => {
     const navigate = () => {
@@ -41,13 +41,13 @@ export function Settings({home}: {home?: Home}) {
     })
   }
   return <main className="settings">
-    <a className="quiet settings-back" href="/"><ArrowLeft size={17}/>返回首页</a>
+    <aside className="settings-rail"><a className="quiet settings-back" href="/"><ArrowLeft size={17}/>返回首页</a>
     <h1>设置</h1>
     {!recovery && home && <nav className="settings-tabs" aria-label="设置导航">
-      {(account ? [['account','账户'],['workspace','工作区'],['credits','套餐与积分']]
+      {(account ? [['workspace','工作区设置'],['account','你的账户'],['preferences','偏好设置'],['credits','套餐与积分']]
         : [['account','账户'],['credits','套餐与积分']]).map(([hash,label]) =>
           <a key={hash} href={'#'+hash} aria-current={section === hash ? 'page' : undefined}>{label}</a>)}
-    </nav>}
+    </nav>}</aside><div className="settings-content">
     {recovery ? <section className="settings-panel">
       <h2>保存恢复码</h2>
       <p>邮箱和恢复码可用于重置密码。请将恢复码保存在安全的地方。</p>
@@ -59,20 +59,21 @@ export function Settings({home}: {home?: Home}) {
       : account ? <>
       <form className="settings-panel" onSubmit={event => {
         event.preventDefault()
-        const data = Object.fromEntries(new FormData(event.currentTarget))
+        const data = {display:account.display,theme:account.theme,mode:account.mode,...Object.fromEntries(new FormData(event.currentTarget))}
         void perform(async () => {
           const saved = await api<NonNullable<Home['account']>>('/account', data)
+          setAccount(saved)
           applyTheme(saved.theme)
           setNote('设置已保存')
         })
       }}>
-        <h2>你的账户</h2><p>{account.email}</p>
-        <label>显示名<input name="display" required maxLength={64} defaultValue={account.display}/></label>
+        {section !== 'preferences' ? <><h2>你的账户</h2><p>{account.email}</p>
+        <label>显示名<input name="display" required maxLength={64} defaultValue={account.display}/></label></> : <><h2>偏好设置</h2>
         <label>主题<select name="theme" defaultValue={account.theme}><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
-        <label>默认构建模式<select name="mode" defaultValue={account.mode}><option value="build">构建</option><option value="plan">计划</option></select></label>
+        <label>默认构建模式<select name="mode" defaultValue={account.mode}><option value="build">构建</option><option value="plan">计划</option></select></label></>}
         <button className="primary" disabled={pending}>保存设置</button>
       </form>
-      {claimable > 0 && <section className="settings-panel"><h2>认领本浏览器的项目</h2>
+      {section !== 'preferences' && claimable > 0 && <section className="settings-panel"><h2>认领本浏览器的项目</h2>
         <p>把 {claimable} 个访客项目加入个人工作区。</p>
         <button className="primary" disabled={pending} onClick={() => void perform(async () => {
           const {claimed} = await api<{claimed:number}>('/session/claim', {})
@@ -99,5 +100,5 @@ export function Settings({home}: {home?: Home}) {
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
     {note && <p role="status">{note}</p>}
-  </main>
+  </div></main>
 }

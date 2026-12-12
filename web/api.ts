@@ -4,7 +4,7 @@ export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer';
 export type Run = {id: string; kind: 'build' | 'plan'; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
 export type Activity = {id: number; kind: string; text: string}
 export type Version = {id: string; parent: string | null; label: string; previewUrl: string; privateData:boolean; ticket:string; race: string | null; routes: {label: string; path: string}[]}
-export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number}
+export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number; favorite?:number}
 export type Project = ProjectSummary & {
   role: Workspace['role']; credits:Credits; canRace:boolean; versions: Version[]; runs: Run[]; publicUrl: string | null;
   messages: {id: number; role: string; text: string}[];
