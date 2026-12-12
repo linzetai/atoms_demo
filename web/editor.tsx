@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, Sparkles, Zap} from 'lucide-react'
 import {Drawer,useCompact,useCompactToolbar} from './mobile'
+import {ComposerTools,ReferenceChips,themes,useComposerReferences} from './composer-tools'
 import {RunProgress} from './run-progress'
 import {DeliveryMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
@@ -8,6 +9,7 @@ import {useDataBridge} from './app-view'
 import {api, inProgress, previewViewport, type Activity, type Home, type Project, type Version, type RecordItem, type Selection} from './api'
 
 export function Editor({projectId,home,initialProject,initialError}: {projectId:string; home?:Home; initialProject?:Project; initialError?:string}) {
+  const refs=useComposerReferences()
   const compact = useCompact()
   const compactToolbar = useCompactToolbar()
   const [drawer,setDrawer] = useState(false)
@@ -162,12 +164,14 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
   const queueAfter = !queued.length && activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
   const submit = () => {
-    const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${prompt}` : prompt
-    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {setPrompt(current => current === prompt ? '' : current); setSelection(current => current === selection ? undefined : current); setChoice(undefined)})
+    const text=refs.compose(prompt)
+    const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${text}` : text
+    if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
+    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {refs.clearSent();setPrompt(current => current === prompt ? '' : current); setSelection(current => current === selection ? undefined : current); setChoice(undefined)})
   }
   const artifactTabs = <div className="tabs artifact-tabs">{[[Eye,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
     <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>
-  const sendable = (!running || !!queueAfter) && !pending && !!prompt.trim()
+  const sendable = (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
   const conversationItems = [
     ...project.messages.filter(m=>m.role !== 'plan' && !queued.some(run=>run.input_message === m.id)).map(value=>({type:'message' as const,value,time:value.created,order:value.role === 'user' ? 0 : 2})),
@@ -275,9 +279,10 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
         })}
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();if (sendable) submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
+          <ReferenceChips refs={refs}/>
           <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>
-          <div className="compose-actions"><ModePicker mode={mode} onChange={setMode} race={project.canRace}/><span className="heading-spacer"/>
-            {activeRuns.length === 1 && !prompt.trim() ? <button type="button" className="stop-run" aria-label="停止任务" title="停止任务" disabled={pending} onClick={()=>void mutate('/runs/'+activeRuns[0].id+'/cancel',{})}><Square size={12} fill="currentColor"/></button> :
+          <div className="compose-actions"><ComposerTools refs={refs} race={project.canRace && !running} raceSelected={mode === 'race'} onRace={()=>setMode(mode==='race' ? 'build' : 'race')}/><ModePicker mode={mode} onChange={setMode} race={project.canRace}/><span className="heading-spacer"/>
+            {activeRuns.length === 1 && !prompt.trim() && !refs.files.length ? <button type="button" className="stop-run" aria-label="停止任务" title="停止任务" disabled={pending} onClick={()=>void mutate('/runs/'+activeRuns[0].id+'/cancel',{})}><Square size={12} fill="currentColor"/></button> :
             <button className="send" aria-label={queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button>}</div>
         </form>}
         {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
@@ -354,12 +359,6 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
     </section></div>}
   </div>
 }
-
-const themes = [
-  {name:'清透蓝',bg:'#f7f9ff',ink:'#17213c',accent:'#4267ff'},
-  {name:'墨绿纸页',bg:'#f7f4e9',ink:'#182f27',accent:'#22705a'},
-  {name:'午夜紫',bg:'#181822',ink:'#eeeeff',accent:'#b79bff'}
-]
 
 function PreviewFrame({version,route,frame,onLoad}:{
   version:Version; route:string; frame:React.RefObject<HTMLIFrameElement|null>; onLoad:()=>void

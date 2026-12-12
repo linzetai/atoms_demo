@@ -4,7 +4,8 @@ import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, previewViewport, type Home, type Project} from './api'
 import {Drawer,useCompact,useComposerViewport} from './mobile'
-import {ModePicker, Popup, submitOnEnter} from './composer'
+import {ModePicker, submitOnEnter} from './composer'
+import {ComposerTools,ReferenceChips,useComposerReferences} from './composer-tools'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
 import {AppView} from './app-view'
@@ -27,6 +28,7 @@ function App({home,project,error}:PageData) {
 }
 
 function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
+  const refs=useComposerReferences()
   const [tab, setTab] = useState('发现')
   const paths: Record<string,string> = {'/':'首页','/game':'游戏','/slides':'幻灯片','/my-projects':'项目','/resources':'资源','/discover':'发现','/templates':'模板','/discover/reading-club':'城市读书会','/discover/snake':'方格贪吃蛇'}
   const page = paths[location.pathname] ?? '首页'
@@ -77,7 +79,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     finally {setPending(false)}
   }
   const starter = page === '游戏' || page === '幻灯片'
-  const ready = !!home && canEdit && !pending && !!prompt.trim()
+  const ready = !!home && canEdit && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const listed = (archived ? all.filter(item => item.archived) : projects)
     .filter(item => (!folderId || item.folder === folderId) && (filter !== '已收藏' || item.favorite) && item.title.toLowerCase().includes(query.trim().toLowerCase()))
   const examples = (home?.examples ?? []).filter(item => {
@@ -116,7 +118,6 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
     sessionStorage.setItem('sidebar',collapsed ? 'expanded' : 'collapsed')
     setCollapsed(!collapsed)
   }
-  const ideas = ['读书会报名应用','可筛选的费用清单','带优先级的待办看板']
   const compact = useCompact()
   const [drawer,setDrawer] = useState(false)
   const sidebar = <>
@@ -157,11 +158,17 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           <h1>{starter ? '你想创建什么'+page+'？' : '你的下一个产品从这里开始'+(home?.account ? '，'+home.account.display : '')+'。'}</h1>
           {page === '游戏' && snake && <div className="game-intro">{showGame && <iframe title="贪吃蛇试玩" sandbox="allow-scripts" src={snake.url+'#/mini'}/>}
             <button onClick={() => setShowGame(!showGame)}>{showGame ? '收起试玩' : '展开试玩'}</button></div>}
-          <form className="composer hero-composer" onSubmit={e => {e.preventDefault(); if (ready) void create({mode,prompt:starter ? prompt+'\n产物类型：'+page : prompt})}}>
+          <form className="composer hero-composer" onSubmit={e => {
+            e.preventDefault()
+            if (!ready) return
+            const request=refs.compose(starter ? prompt+'\n产物类型：'+page : prompt)
+            if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
+            void create({mode,prompt:request})
+          }}>
+            <ReferenceChips refs={refs}/>
             <textarea id="idea" aria-label="应用需求" maxLength={8000} value={prompt} onKeyDown={e => submitOnEnter(e,ready)} onChange={e => setPrompt(e.target.value)} placeholder={page === '游戏' ? '描述你想构建的游戏，或浏览下方的游戏示例' : '让智能体团队实现你的想法'}/>
             <div className="compose-actions">
-              <Popup label="更多" trigger={<><Plus size={16}/>{!compact && '更多'}</>}>{ideas.map(text =>
-                <button type="button" key={text} onClick={() => {setPrompt('做一个'+text); document.getElementById('idea')?.focus()}}>{text}</button>)}</Popup>
+              <ComposerTools home refs={refs}/>
               <span className="heading-spacer"/><ModePicker mode={mode} onChange={setMode}/>
               <button className="send" aria-label="开始" disabled={!ready}><ArrowUp size={18}/></button>
             </div>
