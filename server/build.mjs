@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process'
 import {cp, mkdir, readFile, readdir, realpath, rm, stat, symlink} from 'node:fs/promises'
-import {join, sep} from 'node:path'
+import {basename, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
 
@@ -17,9 +17,12 @@ export function sourceFile(dir, name) {
   return join(dir, name)
 }
 
+const systemMetadata = name => name.startsWith('._') || name === '.DS_Store'
+
 export async function listFiles(dir, prefix = '') {
   const files = []
   for (const entry of await readdir(join(dir, prefix), {withFileTypes: true})) {
+    if (systemMetadata(entry.name)) continue
     const path = prefix + entry.name
     if (entry.isDirectory()) files.push(...await listFiles(dir, path + '/'))
     else if (entry.isFile()) files.push(path)
@@ -36,7 +39,7 @@ export async function readSource(dir, name) {
 }
 
 export async function prepareSource(base, dir) {
-  await cp(base ?? scaffold, dir, {recursive: true, filter: path => !path.endsWith('/node_modules')})
+  await cp(base ?? scaffold, dir, {recursive: true, filter: path => basename(path) !== 'node_modules' && !systemMetadata(basename(path))})
 }
 
 export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {}) {
