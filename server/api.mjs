@@ -5,6 +5,7 @@ import {cp, mkdir, stat} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {failure, input} from './http.mjs'
+import {registerGitHub} from './github.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
@@ -53,6 +54,7 @@ export async function createPlatform(config, override, plugins = []) {
   })
   const {guestCount, requireAccount} = registerAccounts(app, db, config)
   registerWorkspaces(app, db, config, requireAccount)
+  registerGitHub(app, db, config, requireAccount, config.githubFetch)
   credits.register(app, requireAccount)
   registerPrivateData(app,db,runs,preview)
   const actor = request => ({account:request.account?.id, guest:request.guest})

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import {GitHubConnector} from './github-connector'
 import { useCompact } from './mobile'
 import { api, type Home, type Workspace } from './api'
 import { Cloud, Database, Folder, HardDrive } from 'lucide-react'
@@ -28,9 +29,7 @@ export function Connectors() {
             <h3>{name}</h3>
             <p>{hint}</p>
           </div>
-          <button className="quiet" disabled title="尚未配置此服务">
-            未接入
-          </button>
+          <div className="provider-action">{slug === 'github' ? <GitHubConnector/> : <button className="quiet" disabled>待接入</button>}</div>
         </article>
       ))}
     </section>

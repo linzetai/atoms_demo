@@ -207,3 +207,20 @@
 .chart-axis {justify-content:space-between;color:var(--muted);font-size:12px}
 .member-cards article {padding:12px 0;border-top:1px solid var(--selected)}
 .member-cards small {margin:4px 0}
+
+.provider-action {margin-left:auto;flex-shrink:0}
+dialog.github-dialog {position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 32px));max-height:85dvh;overflow:auto;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px}
+dialog.github-dialog:not([open]) {display:none}
+.github-dialog::backdrop {background:rgb(0 0 0 / .32)}
+.github-dialog header,.github-dialog footer,.github-dialog dl div {display:flex;align-items:center;gap:10px;justify-content:space-between}
+.github-dialog h2 {font-size:20px;margin:0}
+.github-dialog form,.github-dialog label {display:grid;gap:8px}
+.github-dialog label {font-size:14px;margin-top:8px}
+.github-dialog input {width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:transparent;color:inherit}
+.github-dialog p,.github-dialog a {overflow-wrap:anywhere}
+.github-dialog p[role=alert] {color:var(--danger,#b42318)}
+.github-dialog a {display:inline-block;margin-top:16px}
+.github-dialog dl div {padding:6px 0}
+.github-dialog dt {color:var(--muted)}
+.github-dialog footer {justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.provider-list .github-dialog button {margin-left:0}

@@ -14,6 +14,9 @@ try {
 } finally {
   db.close()
 }
+try {
+  await cp(join(source,'github-connector.key'),join(destination,'github-connector.key'),{errorOnExist:true,force:false})
+} catch (error) { if (error.code !== 'ENOENT') throw error }
 const copy = new DatabaseSync(join(destination,'atoms.sqlite'),{readOnly:true})
 try {
   if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('SQLite 备份完整性检查失败')

@@ -80,7 +80,14 @@ for (const width of [1440, 390]) {
             .toBe(11)
           await expect(content.getByRole('heading', { name: 'GitHub', exact: true })).toBeVisible()
           await expect(content.getByRole('heading', { name: 'Linear', exact: true })).toBeVisible()
-          await expect(content.getByRole('button', { name: '未接入' }).first()).toBeDisabled()
+          await expect(content.getByRole('button', { name: '待接入' })).toHaveCount(10)
+          await expect(content.getByRole('button', { name: '待接入' }).first()).toBeDisabled()
+          await content.getByRole('button', { name: '连接', exact:true }).click()
+          await expect(page.getByRole('dialog', {name:'GitHub 连接器'})).toBeVisible()
+          await page.getByLabel('仓库地址').fill('错误地址')
+          await page.getByRole('button',{name:'连接仓库'}).click()
+          await expect(page.getByRole('alert')).toHaveText(/请输入 GitHub 仓库地址/)
+          await page.getByRole('button',{name:'关闭',exact:true}).click()
           break
         case 'account':
           await page.getByRole('button', { name: '修改用户名' }).click()
@@ -185,4 +192,39 @@ test('提示音偏好只在新构建完成时触发，刷新不会重播', async
   await page.reload()
   await expect(page.getByLabel('修改需求')).toBeVisible()
   expect(await page.evaluate(() => window.completionAudio)).toEqual([])
+})
+
+test('GitHub 连接、刷新、引用仓库资料和断开', async ({page}) => {
+  await page.context().addCookies(session.cookies)
+  const repo = {id:17,name:'sample/docs',branch:'main',description:'项目文档',language:'TypeScript',private:false,updated:1}
+  let repository=null
+  await page.route('**/api/connectors/github**', async route=>{
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/reference')) return route.fulfill({json:{name:'GitHub · sample/docs',text:'仓库 README 验收'}})
+    if (path.endsWith('/connect')) {
+      expect(route.request().postDataJSON().repository).toBe('sample/docs')
+      repository=repo
+    } else if (path.endsWith('/disconnect')) repository=null
+    else if (path.endsWith('/refresh')) repository={...repo,branch:'trunk'}
+    await route.fulfill({json:{repository}})
+  })
+  const section='/settings#connectors'
+  await page.goto(section)
+  await page.getByRole('button',{name:'连接',exact:true}).click()
+  await page.getByLabel('仓库地址').fill('sample/docs')
+  await page.getByRole('button',{name:'连接仓库'}).click()
+  await expect(page.getByRole('link',{name:'sample/docs'})).toBeVisible()
+  await page.getByRole('button',{name:'刷新资料'}).click()
+  await expect(page.getByText('trunk',{exact:true})).toBeVisible()
+  await page.goto('/')
+  await page.getByRole('button',{name:'更多',exact:true}).click()
+  await page.getByRole('button',{name:'连接器',exact:true}).click()
+  await page.getByRole('button',{name:'引用 GitHub 仓库资料'}).click()
+  await expect(page.getByRole('button',{name:'移除附件 GitHub · sample/docs'})).toBeVisible()
+  await page.goto(section)
+  await page.getByRole('button',{name:'已连接'}).click()
+  await page.getByRole('button',{name:'断开连接'}).click()
+  await expect(page.getByLabel('仓库地址')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button',{name:'连接',exact:true})).toBeVisible()
 })

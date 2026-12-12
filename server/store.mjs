@@ -91,7 +91,9 @@ export function openStore(root) {
     ALTER TABLE workspaces ADD COLUMN avatar TEXT;
     ALTER TABLE members ADD COLUMN joined INTEGER;
     ALTER TABLE invites ADD COLUMN email TEXT;
-    ALTER TABLE accounts ADD COLUMN completion_sound TEXT NOT NULL DEFAULT 'off';`
+    ALTER TABLE accounts ADD COLUMN completion_sound TEXT NOT NULL DEFAULT 'off';`,
+    `CREATE TABLE github_connections (account TEXT NOT NULL REFERENCES accounts(id), workspace TEXT NOT NULL REFERENCES workspaces(id),
+      metadata TEXT NOT NULL, credential TEXT, updated INTEGER NOT NULL, PRIMARY KEY(account,workspace));`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

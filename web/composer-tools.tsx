@@ -1,6 +1,7 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {ArrowLeft, CalendarClock, Check, ChevronRight, FileText, FolderOpen, LayoutTemplate, Palette, Paperclip, Plug, Plus, Search, Trophy, Users, Video, X} from 'lucide-react'
+import {api} from './api'
 import {useCompact} from './mobile'
 
 export const themes = [
@@ -15,6 +16,19 @@ export function useComposerReferences() {
   const [theme,setTheme] = useState<typeof themes[number]>()
   const [error,setError] = useState('')
   const [reading,setReading] = useState(false)
+  function addReferences(added:Reference[]) {
+    const merged = [...files.filter(file=>!added.some(item=>item.name===file.name)),...added]
+    if (merged.reduce((n,file)=>n+file.name.length+file.text.length,0)>7600) throw Error('附件内容过长，请保留本次需求相关的部分。')
+    setFiles(current=>[...current.filter(file=>!added.some(item=>item.name===file.name)),...added])
+  }
+  async function attachGitHub() {
+    if (reading) return
+    setError('')
+    setReading(true)
+    try { addReferences([await api<Reference>('/connectors/github/reference',{})]) }
+    catch(e) {setError((e as Error).message)}
+    finally {setReading(false)}
+  }
   async function attach(list:FileList|null) {
     if (!list?.length) return
     setReading(true)
@@ -29,8 +43,7 @@ export function useComposerReferences() {
         if (text.includes('\0') || text.includes('\uFFFD')) throw Error('请将 '+file.name+' 保存为 UTF-8 文本。')
         added.push({name:file.webkitRelativePath || file.name,text})
       }
-      if ([...files,...added].reduce((n,file)=>n+file.name.length+file.text.length,0)>7600) throw Error('附件内容过长，请保留本次需求相关的部分。')
-      setFiles(current=>[...current.filter(file=>!added.some(a=>a.name===file.name)),...added])
+      addReferences(added)
     } catch(e) {setError((e as Error).message)}
     finally {setReading(false)}
   }
@@ -45,7 +58,7 @@ export function useComposerReferences() {
     setTheme(current=>current===theme ? undefined : current)
     setError('')
   }
-  return {files,theme,setTheme,reading,error,setError,attach,compose,clearSent,remove:(file:Reference)=>setFiles(current=>current.filter(item=>item!==file))}
+  return {files,theme,setTheme,reading,error,setError,attach,attachGitHub,compose,clearSent,remove:(file:Reference)=>setFiles(current=>current.filter(item=>item!==file))}
 }
 type References=ReturnType<typeof useComposerReferences>
 export function ReferenceChips({refs}:{refs:References}) {
@@ -63,16 +76,16 @@ export function ComposerTools({home=false,refs,race,raceSelected,onRace}:MenuPro
   const drag=useRef<number>(0)
   const id=useId()
   const [open,setOpen]=useState(false)
-  const [child,setChild]=useState<''|'附件'|'主题'>('')
+  const [child,setChild]=useState<''|'附件'|'主题'|'连接器'>('')
   const [side,setSide]=useState({left:0,top:0})
   const sub=useRef<HTMLDivElement>(null)
-  function reveal(name:'附件'|'主题',element:HTMLElement) {
+  function reveal(name:'附件'|'主题'|'连接器',element:HTMLElement) {
     const r=element.getBoundingClientRect()
     const left=r.right+188<=innerWidth ? r.right+6 : Math.max(4,r.left-188)
     setSide({left,top:Math.min(r.top,innerHeight-(name==='附件'?96:132))})
     setChild(name)
   }
-  function branch(name:'附件'|'主题',Icon:typeof Plus) {
+  function branch(name:'附件'|'主题'|'连接器',Icon:typeof Plus) {
     if (compact && name==='附件') return row('附件',Paperclip,undefined,()=>pick(false))
     return <button type="button" aria-expanded={child===name} aria-haspopup="true" onPointerEnter={e=>{if(!compact && e.pointerType==='mouse')reveal(name,e.currentTarget)}}
       onClick={e=>reveal(name,e.currentTarget)}><Icon size={17}/><span>{name}</span><ChevronRight size={14}/></button>
@@ -120,14 +133,17 @@ export function ComposerTools({home=false,refs,race,raceSelected,onRace}:MenuPro
     {row('定时任务',CalendarClock)}
     <hr/>
     <div className="tool-section">{branch('附件',Paperclip)}
-    {row('连接器',Plug,<ChevronRight size={14}/>)}</div>
+    {branch('连接器',Plug)}</div>
     <hr/><div className="tool-section">
     {row('视频',Video,<>{compact && home && <small>新增</small>}<small>{home ? 'Seedance 2.0' : 'HappyWan'}</small></>)}
     {home && row('深度研究',Search,toggle)}
     {row('竞赛模式',Trophy,raceSelected ? <Check size={15}/> : undefined,race && onRace ? ()=>{onRace();dismiss()} : undefined)}</div>
     {home && <><hr/>{branch('主题',Palette)}</>}
   </>
-  const children=child==='附件' ? <>{row('上传文件',FileText,undefined,()=>pick(false))}{row('上传文件夹',FolderOpen,undefined,()=>pick(true))}</> :
+  const children=child==='连接器' ? <>
+    {row('引用 GitHub 仓库资料',Plug,undefined,refs.reading ? undefined : ()=>{dismiss();void refs.attachGitHub()})}
+    <a href="/settings#connectors" target="_blank" rel="noreferrer"><Plug size={17}/><span>管理连接器</span></a>
+  </> : child==='附件' ? <>{row('上传文件',FileText,undefined,()=>pick(false))}{row('上传文件夹',FolderOpen,undefined,()=>pick(true))}</> :
           themes.map(item=><button key={item.name} type="button" onClick={()=>{refs.setTheme(item);dismiss()}}><i className="theme-swatch" style={{background:item.bg,borderColor:item.accent}}/><span>{item.name}</span>{refs.theme===item && <Check size={14}/>}</button>)
   return <>
     <button type="button" className="composer-plus" title="更多" aria-label="更多" aria-haspopup="dialog" aria-controls={open?id:undefined} aria-expanded={open} ref={trigger} onClick={()=>open ? dismiss() : setOpen(true)}><Plus size={18}/></button>
