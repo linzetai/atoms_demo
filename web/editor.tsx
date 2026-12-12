@@ -160,7 +160,7 @@ export function Editor({projectId,home}: {projectId: string; home?: Home}) {
   const queueAfter = activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
   const submit = () => {
     const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${prompt}` : prompt
-    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {setPrompt(''); setSelection(undefined); setChoice(undefined)})
+    void mutate(mode === 'race' ? '/race' : '/runs', {prompt:request,mode,after:queueAfter}, () => {setPrompt(current => current === prompt ? '' : current); setSelection(current => current === selection ? undefined : current); setChoice(undefined)})
   }
   const artifactTabs = <div className="tabs artifact-tabs">{[[Eye,'预览'],[Code2,'代码'],[History,'历史'],[Database,'数据']].filter(([,name]) => name !== '数据' || project.role === 'owner').map(([Icon,name]) =>
     <button aria-label={String(name)} title={String(name)} aria-pressed={panel === name} className={panel === name ? 'selected' : ''} key={String(name)} onClick={() => choosePanel(String(name))}>{typeof Icon !== 'string' && <Icon size={15}/>}<span>{String(name)}</span></button>)}</div>

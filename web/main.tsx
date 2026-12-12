@@ -3,7 +3,7 @@ import {useCallback, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
 import {api, previewViewport, type Home} from './api'
-import {Drawer,useCompact} from './mobile'
+import {Drawer,useCompact,useComposerViewport} from './mobile'
 import {ModePicker, Popup, submitOnEnter} from './composer'
 import {Editor} from './editor'
 import {WorkspacePicker} from './workspaces'
@@ -17,6 +17,7 @@ function Logo() {
 }
 
 function App() {
+  useComposerViewport()
   const [home, setHome] = useState<Home>()
   const [error, setError] = useState('')
   useEffect(() => { void api<Home>('/home').then(setHome).catch(e => setError(e.message)) }, [])

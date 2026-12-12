@@ -326,3 +326,8 @@ body {font-size:14px;line-height:1.5}
   .hero h1 {min-height:68px;text-wrap:wrap;align-content:center}
   .hero-composer>.compose-actions>.popup:first-child>summary {width:36px;height:36px;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px}
 }
+.editor-shell[data-keyboard=open] {position:fixed;inset:var(--visible-top) 0 auto;height:var(--visible-height);min-height:0;overflow:hidden}
+@media (max-height:500px) {
+  .editor-shell[data-keyboard=open] .iteration {height:min(100px,50%);min-height:58px}
+  .editor-shell[data-keyboard=open] .iteration textarea {min-height:20px}
+}
