@@ -1,0 +1,10 @@
+*{box-sizing:border-box}body{margin:0;background:#eef3e4;color:#25382b;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100%,780px);margin:auto;padding:clamp(12px,4vw,40px)}
+header,footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{margin-bottom:14px}header strong{font-size:clamp(20px,4vw,34px)}header b{font-variant-numeric:tabular-nums}
+.board{position:relative;aspect-ratio:24/14;overflow:hidden;touch-action:none;border-radius:12px;background-color:#dae5c8;background-image:linear-gradient(to right,#bccbb580 1px,transparent 1px),linear-gradient(to bottom,#bccbb580 1px,transparent 1px);background-size:calc(100% / 24) calc(100% / 14)}
+.board i{position:absolute;width:calc(100% / 24);height:calc(100% / 14);background:#488361;border:2px solid #dae5c8;border-radius:35%}
+.board .head{background:#234d3c}.board .food{background:#df7850;border-radius:50%}
+.overlay{position:absolute;inset:0;display:grid;gap:8px;align-content:center;justify-items:center;background:#eef3e45c}
+button{background:#2d5138;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}button:hover{background:#426b4c}
+footer{margin-top:12px;justify-content:center;flex-wrap:wrap}footer div{display:flex;gap:4px}.mini{padding:0;font-size:12px}.mini header{margin:0}.mini header strong{font-size:12px}.mini .board{aspect-ratio:24/9}.mini footer{margin:0}.mini button{padding:2px 8px}

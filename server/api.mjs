@@ -15,9 +15,8 @@ import {openStore} from './store.mjs'
 import {active, createRuns, uuid} from './runs.mjs'
 import {createArtifacts, manifest} from './artifacts.mjs'
 import {createBuilder, repo} from './build.mjs'
-import {prepareExample, readingClub} from './examples.mjs'
+import {catalog, prepareExample, readingClub} from './examples.mjs'
 
-const exampleId = readingClub.id
 
 export async function createPlatform(config, override, plugins = []) {
   const db = openStore(config.root)
@@ -32,16 +31,17 @@ export async function createPlatform(config, override, plugins = []) {
   const preview = createPreviewAccess(db)
   const credits = createCredits(db)
   const runs = createRuns(db, config, override, credits)
-  const example = readingClub
-  config.example = example
-  const exampleSrc = runs.sourceDir(example.source)
-  if (!existsSync(join(runs.distDir(example.source), 'index.html'))) {
-    await mkdir(exampleSrc, {recursive: true})
-    await prepareExample(exampleSrc)
-    // Bundled example is authored locally and can be built before deploying the platform.
-    const prebuilt = join(repo, 'dist', 'example')
-    if (existsSync(join(prebuilt, 'index.html'))) await cp(prebuilt, runs.distDir(example.source), {recursive: true})
-    else await createBuilder({trusted: true})(exampleSrc, runs.distDir(example.source), new AbortController().signal, () => {})
+  config.examples = catalog
+  for (const example of catalog) {
+    const exampleSrc = runs.sourceDir(example.source)
+    if (!existsSync(join(runs.distDir(example.source), 'index.html'))) {
+      await mkdir(exampleSrc, {recursive: true})
+      await prepareExample(exampleSrc,example)
+      // Bundled example is authored locally and can be built before deploying the platform.
+      const prebuilt = join(repo, 'dist', 'examples', example.id)
+      if (existsSync(join(prebuilt, 'index.html'))) await cp(prebuilt, runs.distDir(example.source), {recursive: true})
+      else await createBuilder({trusted: true})(exampleSrc, runs.distDir(example.source), new AbortController().signal, () => {})
+    }
   }
 
   const app = Fastify({logger: false, bodyLimit: 40 * 1024})
@@ -115,7 +115,8 @@ export async function createPlatform(config, override, plugins = []) {
   })
   const listFolders = registerFolders(app,db,project)
   app.post('/api/examples/:example/save',async request => {
-    if (request.params.example !== exampleId) throw failure(404,'示例不存在')
+    const exampleId = request.params.example
+    if (!catalog.some(item => item.id === exampleId)) throw failure(404,'示例不存在')
     if (typeof request.body?.saved !== 'boolean') throw failure(400,'请选择保存状态')
     if (request.body.saved) db.run('INSERT OR IGNORE INTO saved_examples VALUES(?,?)',request.owner,exampleId)
     else db.run('DELETE FROM saved_examples WHERE actor=? AND example=?',request.owner,exampleId)
@@ -123,6 +124,9 @@ export async function createPlatform(config, override, plugins = []) {
   })
   const projectList = `SELECT id,title,draft,published,created,archived,folder,
     EXISTS(SELECT 1 FROM favorites WHERE actor=? AND project=projects.id) AS favorite FROM projects`
+  const publicExample = (example,request) => ({...example,
+    saved:!!db.get('SELECT 1 FROM saved_examples WHERE actor=? AND example=?',request.owner,example.id),
+    url:config.artifactOrigin+'/examples/'+example.id+'/'})
   app.get('/api/home', async request => ({
     folders:listFolders(request),
     projects: request.workspace
@@ -131,17 +135,21 @@ export async function createPlatform(config, override, plugins = []) {
     account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal}, claimable: guestCount(request.guest),
     credits:credits.summary(request),
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',
-    model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example: {...example, saved:!!db.get('SELECT 1 FROM saved_examples WHERE actor=? AND example=?',request.owner,exampleId), url: `${config.artifactOrigin}/examples/${exampleId}/`}
+    model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example:publicExample(readingClub,request),
+    examples:catalog.map(item => publicExample(item,request))
   }))
   app.post('/api/projects', async request => {
-    if (request.body?.template === exampleId) {
+    if (request.body?.template) {
+      const example = catalog.find(item => item.id === request.body.template)
+      if (!example) throw failure(404,'示例不存在')
+      const exampleSrc = runs.sourceDir(example.source)
       const p = makeProject(request, input(request.body.title ?? example.label, 80))
       try {
         const version = uuid()
         await cp(exampleSrc, runs.sourceDir(version), {recursive: true})
         await cp(runs.distDir(example.source), runs.distDir(version), {recursive: true})
         db.tx(() => {
-          db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', version, p.id, null, version, '读书会模板', Date.now(), null)
+          db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', version, p.id, null, version, example.label+'模板', Date.now(), null)
           db.run('UPDATE projects SET draft=? WHERE id=?', version, p.id)
         })
         return {id: p.id}
@@ -289,7 +297,7 @@ export async function createPlatform(config, override, plugins = []) {
     await app.register(fastifyStatic, {root: config.webRoot, wildcard: false})
     app.get('/projects/:id', (_request, reply) => reply.sendFile('index.html'))
     app.get('/app-view', (_request, reply) => reply.header('Content-Security-Policy',"frame-ancestors 'none'").sendFile('index.html'))
-    for (const path of ['/game','/slides','/my-projects','/resources','/discover','/templates','/discover/reading-club']) {
+    for (const path of ['/game','/slides','/my-projects','/resources','/discover','/templates',...catalog.map(item => '/discover/'+item.id)]) {
       app.get(path, (_request,reply) => reply.sendFile('index.html'))
     }
     app.get('/settings', (_request, reply) => reply.sendFile('index.html'))

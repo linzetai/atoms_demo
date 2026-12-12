@@ -112,7 +112,7 @@ const bridge = `
 export function createArtifacts(db, runs, config, preview) {
   const app = Fastify({bodyLimit: 16 * 1024, logger: false})
   const rootFor = (scope, key, ticket) => {
-    if (scope === 'examples' && config.example?.id === key) return config.example
+    if (scope === 'examples') return config.examples?.find(example => example.id === key)
     if (scope === 'preview') {
       const version = runs.version(key)
       return preview.check(version,ticket) ? version : null
