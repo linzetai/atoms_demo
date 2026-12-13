@@ -61,6 +61,16 @@ test('已有网页可以转成幻灯片，历史版本仍可查看',async({page,
   await expect(page.getByRole('link',{name:/下载 .*\.pptx/})).toBeVisible()
   const p=await project(page)
   expect(p.versions.map(v=>v.presentation)).toEqual([true,false])
+  await page.getByRole('textbox',{name:'修改需求'}).fill('把这套演示转成可供在线报名的网站')
+  await page.getByRole('button',{name:'发送修改'}).click()
+  await expect.poll(async()=>(await project(page)).versions.map(v=>v.presentation)).toEqual([false,true,false])
+  await page.getByRole('button',{name:'版本历史',exact:true}).click()
+  await page.locator('.version-item').nth(1).getByRole('button',{name:'预览'}).click()
+  const frame=page.frameLocator('iframe[title="应用预览"]')
+  await expect(frame.getByRole('button',{name:'缩略图'})).toBeVisible()
+  await expect(frame.getByRole('button',{name:'下一页'})).toHaveCount(0)
+  await page.getByRole('button',{name:'下一张幻灯片'}).click()
+  await expect(frame.getByRole('heading',{name:'活动流程'})).toBeVisible()
 })
 
 test('提问取消后关闭回答入口，其他访客不能代答',async({page,playwright},info)=>{

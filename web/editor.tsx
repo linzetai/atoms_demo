@@ -358,7 +358,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
       <section ref={deckPanel} className={'artifact-panel'+(deckFull?' deck-full':'')}>
         {panel === '预览' && (version ? <>
           <div className={'frame-surface ' + (device === '手机' ? 'phone' : device === '平板' ? 'tablet' : '')}><PreviewFrame key={version.id + ':' + frameKey} version={version} route={nav} frame={frame}
-              onLoad={() => {if(project.deck_style)sendFrame({type:'atoms:deck-controls'});if(selecting)sendFrame({type:'atoms:select',enabled:true,mode:selecting})}}/>
+              onLoad={() => {if(version.presentation)sendFrame({type:'atoms:deck-controls'});if(selecting)sendFrame({type:'atoms:select',enabled:true,mode:selecting})}}/>
             {!compact && designActions && <div className="design-tools" role="toolbar" aria-label="设计工具">{designActions}
               {selecting && <span>{selecting === 'text' ? '点击要修改的文本' : '点击要修改的元素'}</span>}
             </div>}
@@ -443,6 +443,9 @@ function PreviewFrame({version,route,frame,onLoad}:{
   version:Version; route:string; frame:React.RefObject<HTMLIFrameElement|null>; onLoad:()=>void
 }) {
   const [initialRoute] = useState(() => route !== '#/' && version.routes.some(item=>item.path === route) ? route : '')
-  return <iframe ref={frame} title="应用预览" src={version.previewUrl + (version.privateData ? '?frame=1' : '') + initialRoute}
+  const params=new URLSearchParams()
+  if(version.privateData)params.set('frame','1')
+  if(version.presentation)params.set('controls','editor')
+  return <iframe ref={frame} title="应用预览" src={version.previewUrl + (params.size?'?'+params:'') + initialRoute}
     sandbox="allow-scripts allow-forms" onLoad={onLoad}/>
 }

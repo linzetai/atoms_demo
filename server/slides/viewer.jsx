@@ -18,7 +18,7 @@ const ratio=width/height
 const pageIndex=()=>Math.max(0,Math.min(slides.length-1,Number(location.hash.match(/^#\/slide\/(\d+)$/)?.[1]||1)-1))
 function Deck(){
   const [i,setIndex]=useState(pageIndex)
-  const [external,setExternal]=useState(false)
+  const [external,setExternal]=useState(()=>window.parent!==window && new URLSearchParams(location.search).get('controls')==='editor')
   const [rail,setRail]=useState(()=>innerWidth>720)
   const move=n=>{location.hash='/slide/'+(Math.max(0,Math.min(slides.length-1,n))+1)}
   useEffect(()=>{
