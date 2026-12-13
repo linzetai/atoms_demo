@@ -4,7 +4,7 @@ import {activityPanel, fileActivity} from './follow-agent'
 import {AgentMessage} from './agent-message'
 import {inProgress, type Activity, type Run} from './api'
 
-type Step = {id:number;kind:string;label:string;detail?:string;path?:string;event?:Activity}
+type Step = {id:number;kind:string;label:string;path?:string;event?:Activity}
 const toolNames:Record<string,string> = {list_files:'浏览项目文件',read_file:'读取文件',write_file:'写入文件',build_app:'检查构建'}
 function stepsOf(events:Activity[]) {
   const steps:Step[] = []
@@ -33,7 +33,7 @@ function stepsOf(events:Activity[]) {
       if (kind === 'source') writes.delete(path)
       continue
     }
-    if (['viewport','queued','running','succeeded','cancelled','failed','model'].includes(kind)) continue
+    if (['viewport','queued','running','succeeded','cancelled','failed','model','stage'].includes(kind)) continue
     const [name,...args] = text.split(' ')
     if(kind==='tool' && text.endsWith(' 返回错误')){
       steps.push({id,kind:'error',label:(toolNames[name] ?? '工具调用')+'失败'})
@@ -108,7 +108,7 @@ export function RunProgress({run,events,deliveries,connection,onInspect,onStep,a
         if(step.kind==='error')return <li key={step.id} className="tool-error"><CircleAlert size={14}/>{step.label}</li>
         return <ToolGroup key={step.id} steps={group} onStep={onStep}/>
       })}
-    </ol>{!steps.length && active && <p className="stream-notice">{state === 'queued' ? '任务已加入队列' : '正在处理需求…'}</p>}
+    </ol>{!steps.length && active && <p className="stream-notice">{state === 'queued' ? '任务已加入队列' : events.filter(e=>e.kind==='stage').at(-1)?.text || '正在处理需求…'}</p>}
       {run.error && <p className="error">{run.error}</p>}
     </>}
     {(active || failed || state === 'cancelled' || run.race) && <div className="run-actions">{actions}</div>}

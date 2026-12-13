@@ -124,6 +124,7 @@ export function createRuns(db, config, override, credits) {
       let style=run.output_style
       if (!style && run.race) style=project.deck_style || 'web'
       if (!style) {
+        emit('stage','正在判断需求的交付形式…')
         const requestedFormat=!baseVersion && project.deck_style?'slides':undefined
         const decision=await decideIntent(config,{prompt:run.prompt,requestedFormat,current:baseVersion?(baseSlides?'slides':'web'):null,
           original:first===run.prompt?undefined:first,recent:baseVersion?history.slice(-4):undefined},signal)
@@ -141,6 +142,7 @@ export function createRuns(db, config, override, credits) {
       }
       db.run('UPDATE runs SET output_style=? WHERE id=?',style,run.id)
       const theme=slideTheme(style)
+      emit('stage',run.kind==='plan'?'正在整理实施计划…':theme?'正在编排幻灯片…':'正在准备项目文件…')
       const converting=!!baseVersion && Boolean(baseSlides)!==Boolean(theme)
       await prepareSource(baseVersion && !converting ? sourceDir(baseVersion.source) : null,source)
       let material=''
