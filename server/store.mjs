@@ -99,7 +99,10 @@ export function openStore(root) {
       (SELECT text FROM messages WHERE project=projects.id AND role='user' ORDER BY id LIMIT 1) LIKE '%'
       || char(10) || '产物类型：幻灯片%';`,
     `CREATE TABLE project_assets(id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),name TEXT NOT NULL,
-      mime TEXT NOT NULL,category TEXT NOT NULL,bytes INTEGER NOT NULL,content BLOB NOT NULL,created INTEGER NOT NULL,UNIQUE(project,name));`
+      mime TEXT NOT NULL,category TEXT NOT NULL,bytes INTEGER NOT NULL,content BLOB NOT NULL,created INTEGER NOT NULL,UNIQUE(project,name));`,
+    `ALTER TABLE runs ADD COLUMN output_style TEXT;
+    CREATE TABLE run_questions(run TEXT PRIMARY KEY REFERENCES runs(id), question TEXT NOT NULL, options TEXT NOT NULL,
+      answer TEXT, continuation TEXT REFERENCES runs(id));`
   ]
   for (const [index, sql] of migrations.entries()) {
     if (db.prepare('PRAGMA user_version').get().user_version > index) continue

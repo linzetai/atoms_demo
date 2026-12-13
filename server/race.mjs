@@ -20,7 +20,7 @@ export function registerRace(app, {db, runs, project, getVersion, busy, generati
     const v = getVersion(p, request.body?.version)
     if (!v.race || v.parent !== p.draft) throw failure(409, '该候选的起点已发生变化')
     db.tx(() => {
-      db.run('UPDATE projects SET draft=? WHERE id=?', v.id, p.id)
+      db.run('UPDATE projects SET draft=?,deck_style=? WHERE id=?', v.id,runs.versionStyle(v,p.deck_style),p.id)
       runs.message(p.id, 'system', '已选用 ' + v.label)
     })
     return {id: v.id}

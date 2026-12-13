@@ -1,8 +1,10 @@
 import {randomUUID} from 'node:crypto'
+import {decideIntent} from './intent.mjs'
+import {existsSync} from 'node:fs'
 import {EventEmitter} from 'node:events'
 import {mkdir, rename, rm} from 'node:fs/promises'
 import {join} from 'node:path'
-import {createBuilder, prepareSource} from './build.mjs'
+import {createBuilder, prepareSource,readSource,listFiles} from './build.mjs'
 import {projectRole} from './workspaces.mjs'
 import {createDeck, exportDeck, slideTheme} from './slides/deck.mjs'
 import {fixtureGenerate} from './fixture.mjs'
@@ -38,6 +40,9 @@ export function createRuns(db, config, override, credits) {
   const distDir = id => join(snapshots, id, 'dist')
   const version = id => db.get('SELECT * FROM versions WHERE id=?', id)
 
+  const hasPresentation=v=>existsSync(join(distDir(v.source),'presentation.pptx'))
+  const versionStyle=(v,fallback)=>hasPresentation(v) ? (get(v.source)?.output_style || fallback || 'folio') : null
+
   for (const abandoned of db.all("SELECT id FROM runs WHERE state IN ('queued','running')")) {
     db.tx(() => {
       db.run("UPDATE runs SET state='failed', error=? WHERE id=?", '服务重启，运行已中断', abandoned.id)
@@ -46,10 +51,10 @@ export function createRuns(db, config, override, credits) {
     })
   }
 
-  function enqueue(project, kind, prompt, {race = null, lane = null, say = true, base = project.draft, request, after = null} = {}) {
+  function enqueue(project, kind, prompt, {race = null, lane = null, say = true, base = project.draft, request, after = null, style = null} = {}) {
     const id = uuid()
-    db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane, after_run) VALUES(?,?,?,?,?,'queued',?,?,?,?)",
-      id, project.id, kind, prompt, base, Date.now(), race, lane, after)
+    db.run("INSERT INTO runs(id, project, kind, prompt, base, state, created, race, lane, after_run, output_style) VALUES(?,?,?,?,?,'queued',?,?,?,?,?)",
+      id, project.id, kind, prompt, base, Date.now(), race, lane, after, style)
     credits.reserve(request,project,kind,id)
     if (say) {
       const inserted = message(project.id, 'user', prompt)
@@ -70,7 +75,7 @@ export function createRuns(db, config, override, credits) {
         const next = get(id)
         if (!next || next.state !== 'queued') return true
         const previous = next.after_run && get(next.after_run)
-        if (previous && (active(previous.state) || (next.paused && previous.state === 'succeeded'))) return false
+        if (previous && (active(previous.state) || previous.state==='needs_input' || (next.paused && previous.state === 'succeeded'))) return false
         const current = tasks.values().next().value?.run
         return !current || (next.race && next.race === current.race)
       })
@@ -108,15 +113,49 @@ export function createRuns(db, config, override, credits) {
         db.run('UPDATE runs SET base=? WHERE id=?',run.base,run.id)
       }
       await mkdir(dir, {recursive: true})
-      await prepareSource(run.base ? sourceDir(version(run.base).source) : null, source)
+      const project=db.get('SELECT * FROM projects WHERE id=?',run.project)
+      const baseVersion=run.base && version(run.base)
+      const baseSlides=baseVersion && hasPresentation(baseVersion)
+      const first=db.get("SELECT text FROM messages WHERE project=? AND role='user' ORDER BY id LIMIT 1",project.id)?.text
       const history = db.all('SELECT role,text FROM messages WHERE project=? ORDER BY id DESC LIMIT 10', run.project)
         .reverse().map(item => ({...item, text: item.text.slice(0, 5000)}))
       const target = db.get("SELECT text FROM events WHERE run=? AND kind='viewport' LIMIT 1",run.id)
       const viewport = target ? JSON.parse(target.text) : null
-      const theme=slideTheme(db.get('SELECT deck_style FROM projects WHERE id=?',run.project).deck_style)
-      const deck=theme && run.kind==='build' ? await createDeck({config,run,dir:source,signal,emit,theme}) : null
+      let style=run.output_style
+      if (!style && run.race) style=project.deck_style || 'web'
+      if (!style) {
+        const requestedFormat=!baseVersion && project.deck_style?'slides':undefined
+        const decision=await decideIntent(config,{prompt:run.prompt,requestedFormat,current:baseVersion?(baseSlides?'slides':'web'):null,
+          original:first===run.prompt?undefined:first,recent:baseVersion?history.slice(-4):undefined},signal)
+        signal.throwIfAborted()
+        if(decision.action==='ask_question'){
+          db.tx(()=>{
+            db.run('INSERT INTO run_questions(run,question,options) VALUES(?,?,?)',run.id,decision.question,JSON.stringify(decision.options))
+            db.run("UPDATE runs SET state='needs_input' WHERE id=?",run.id)
+            credits.settle(run.id,false)
+          })
+          emit('ask_question',decision.question)
+          return
+        }
+        style=(requestedFormat || decision.format)==='slides' ? project.deck_style || 'folio' : 'web'
+      }
+      db.run('UPDATE runs SET output_style=? WHERE id=?',style,run.id)
+      const theme=slideTheme(style)
+      const converting=!!baseVersion && Boolean(baseSlides)!==Boolean(theme)
+      await prepareSource(baseVersion && !converting ? sourceDir(baseVersion.source) : null,source)
+      let material=''
+      if(converting){
+        const origin=sourceDir(baseVersion.source)
+        const files=(await listFiles(origin)).filter(f=>baseSlides?f==='src/deck.json':/^src\/.*\.(jsx|tsx|json)$/.test(f)).slice(0,5)
+        for(const path of files){
+          const source=await readSource(origin,path).catch(()=>'')
+          material+=(source.slice(0,8000)+'\n')
+        }
+      }
+      const contentRun=converting ? {...run,base:null,prompt:'原项目材料：\n'+(first??'')+'\n当前版本参考：\n'+material.slice(0,14000)+'\n本次要求：\n'+run.prompt} : run
+      const deck=theme && run.kind==='build' ? await createDeck({config,run:contentRun,dir:source,signal,emit,theme}) : null
       const note=deck ? '已完成《'+deck.title+'》，共 '+deck.slides.length+' 页。可逐页预览，也可下载可编辑的 PowerPoint 文件。'
-        : (await generate({run, slideTheme:theme, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
+        : (await generate({run:contentRun, slideTheme:theme, viewport, dir: source, out, emit, signal, history, build})).slice(0, 12000)
       signal.throwIfAborted()
       if (run.kind === 'plan') {
         db.tx(() => {
@@ -139,7 +178,7 @@ export function createRuns(db, config, override, credits) {
             const first=db.get("SELECT text FROM messages WHERE project=? AND role='user' ORDER BY id LIMIT 1",run.project)?.text || run.prompt
             db.run('UPDATE projects SET title=? WHERE id=? AND title=? AND draft IS NULL',deck.title,run.project,projectTitle(first))
           }
-          if (!run.race) db.run('UPDATE projects SET draft=? WHERE id=?', run.id, run.project)
+          if (!run.race) db.run('UPDATE projects SET draft=?,deck_style=? WHERE id=?',run.id,theme?style:null,run.project)
           db.run("UPDATE runs SET state='succeeded', result=? WHERE id=?", run.id, run.id)
           credits.settle(run.id,true)
           message(run.project, 'agent', (run.lane ? '候选 ' + run.lane + '\n' : '') + note)
@@ -161,16 +200,16 @@ export function createRuns(db, config, override, credits) {
     }
   }
 
-  return {enqueue, get, event, bus, pump, message, version, sourceDir, distDir, build,
+  return {enqueue, get, event, bus, pump, message, version, sourceDir, distDir, build, hasPresentation, versionStyle,
     cancel(id) {
-      if (tasks.has(id)) tasks.get(id).controller.abort()
-      else if (get(id)?.state === 'queued') {
+      if (['queued','needs_input'].includes(get(id)?.state)) {
         db.tx(() => {
           db.run("UPDATE runs SET state='cancelled', error='已取消' WHERE id=?", id)
           credits.settle(id,false)
         })
         event(id, 'cancelled', '已取消')
-      }
+        queueMicrotask(pump)
+      } else tasks.get(id)?.controller.abort()
     },
     async close() {
       waiting.length = 0

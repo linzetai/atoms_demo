@@ -7,6 +7,7 @@ export type Version = {presentation?:boolean; presentationTitle?:string; id: str
 export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number; favorite?:number;folder?:string|null}
 export type Project = ProjectSummary & {
   deck_style?:string|null;
+  questions?:{run:string;question:string;options:string[];answer:string|null;continuation:string|null}[];
   role: Workspace['role']; credits:Credits; canRace:boolean; versions: Version[]; runs: Run[]; publicUrl: string | null;
   messages: {id: number; created:number; role: string; text: string}[];
   plans: {id: string; text: string; approved: string | null}[];

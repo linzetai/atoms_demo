@@ -37,7 +37,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
     const id = uuid()
     db.tx(() => {
       db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', id, p.id, p.draft, v.source, '恢复 ' + v.label, Date.now(), null)
-      db.run('UPDATE projects SET draft=? WHERE id=?', id, p.id)
+      db.run('UPDATE projects SET draft=?,deck_style=? WHERE id=?', id,runs.versionStyle(v,p.deck_style),p.id)
       message(p.id, 'system', '已恢复为新草稿')
     })
     return {id}
@@ -45,7 +45,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
   app.post('/api/projects/:id/versions/:version/clone', async request => {
     const p = project(request)
     const v = getVersion(p, request.params.version)
-    const target = makeProject(request, (p.title + ' · 副本').slice(0, 80),p.deck_style)
+    const target = makeProject(request, (p.title + ' · 副本').slice(0, 80),runs.versionStyle(v,p.deck_style))
     const id = uuid()
     try {
       await cp(runs.sourceDir(v.source), runs.sourceDir(id), {recursive: true})
@@ -64,7 +64,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
   app.get('/api/projects/:id/versions/:version/presentation', async (request, reply) => {
     const p=project(request)
     const version=getVersion(p,request.params.version)
-    if (!p.deck_style) throw failure(404,'此版本没有演示文稿')
+    if (!runs.hasPresentation(version)) throw failure(404,'此版本没有演示文稿')
     const bytes=await readFile(join(runs.distDir(version.source),'presentation.pptx')).catch(error=>{
       if(error.code==='ENOENT') throw failure(404,'此历史版本没有 PowerPoint 文件')
       throw error

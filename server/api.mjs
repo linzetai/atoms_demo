@@ -75,6 +75,7 @@ export async function createPlatform(config, override, plugins = []) {
     return v
   }
   const busy = p => {
+    if(db.get("SELECT id FROM runs WHERE project=? AND state='needs_input'",p.id))throw failure(409,'请先回答或取消待确认的问题')
     if (db.get("SELECT id FROM runs WHERE project=? AND state IN ('queued','running')", p.id)) throw failure(409, '项目已有运行')
   }
   const generationReady = owner => {
@@ -98,13 +99,14 @@ export async function createPlatform(config, override, plugins = []) {
     const versions = db.all('SELECT * FROM versions WHERE project=? ORDER BY created DESC,rowid DESC', p.id)
     const snapshot = {...visible, credits:credits.summary(request,p), canRace:config.race && credits.summary(request,p).plan === 'pro',
       messages: db.all('SELECT id,role,text,created FROM messages WHERE project=? ORDER BY id', p.id),
+      questions:db.all('SELECT q.* FROM run_questions q JOIN runs r ON r.id=q.run WHERE r.project=? ORDER BY r.created',p.id).map(q=>({...q,options:JSON.parse(q.options)})),
       runs: db.all('SELECT * FROM runs WHERE project=? ORDER BY created DESC,rowid DESC', p.id),
       plans: db.all(`SELECT r.id,COALESCE(p.text,r.result) AS text,p.approved FROM runs r LEFT JOIN plans p ON p.id=r.id
         WHERE r.project=? AND r.kind='plan' AND r.state='succeeded' ORDER BY r.created DESC,r.rowid DESC`, p.id),
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
-      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:!!p.deck_style && existsSync(join(runs.distDir(v.source),'presentation.pptx')), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
         ticket:preview.issue(request,v),routes:info.routes}
     }))
     return {...snapshot, versions:summaries}
@@ -272,7 +274,7 @@ export async function createPlatform(config, override, plugins = []) {
       busy(p)
       generationReady(request.owner)
       const text = input(request.body?.text ?? current?.text ?? plan.result, 12000)
-      const runId = runs.enqueue(p, 'build', `原始需求\n${plan.prompt}\n\n已批准的方案\n${text}`, {request})
+      const runId = runs.enqueue(p, 'build', `原始需求\n${plan.prompt}\n\n已批准的方案\n${text}`, {request,style:plan.output_style})
       db.run('INSERT INTO plans VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,approved=excluded.approved', plan.id, text, runId)
       return {runId}
     })
@@ -283,6 +285,22 @@ export async function createPlatform(config, override, plugins = []) {
     if (!run || run.project !== p.id) throw failure(404, '运行不存在')
     return {p, run}
   }
+  app.post('/api/projects/:id/runs/:run/answer',async request=>{
+    const {p,run}=ownedRun(request)
+    const answer=input(request.body?.answer,800)
+    return credits.once(request,()=>{
+      const q=db.get('SELECT * FROM run_questions WHERE run=?',run.id)
+      if(q?.continuation && q.answer===answer)return {runId:q.continuation}
+      if(!q || run.state!=='needs_input' || q.continuation)throw failure(409,'此问题已关闭，请刷新项目')
+      generationReady(request.owner)
+      const prompt=run.prompt+'\n\n智能体询问：'+q.question+'\n用户回答：'+answer
+      const runId=runs.enqueue(p,run.kind,prompt,{request,say:false})
+      db.run('UPDATE run_questions SET answer=?,continuation=? WHERE run=?',answer,runId,run.id)
+      db.run("UPDATE runs SET state='answered' WHERE id=?",run.id)
+      db.run("UPDATE runs SET after_run=? WHERE after_run=? AND state='queued'",runId,run.id)
+      return {runId}
+    })
+  })
   app.post('/api/projects/:id/runs/:run/queue', async request => {
     const {run} = ownedRun(request)
     if (!run.after_run || run.state !== 'queued') throw failure(409,'消息已开始处理，请刷新队列')
@@ -313,7 +331,7 @@ export async function createPlatform(config, override, plugins = []) {
       generationReady(request.owner)
       if (run.race && (!config.race || credits.summary(request,p).plan !== 'pro')) throw failure(403,'赛马需要 Pro 套餐')
       const options = run.race ? {race:run.race,lane:run.lane,base:run.base} : {}
-      return {runId:runs.enqueue(p,run.kind,run.prompt,{...options,request})}
+      return {runId:runs.enqueue(p,run.kind,run.prompt,{...options,request,style:run.output_style})}
     })
   })
   app.get('/api/projects/:id/runs/:run/events', async (request, reply) => {

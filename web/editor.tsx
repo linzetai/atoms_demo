@@ -196,7 +196,13 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const queued = activeRuns.filter(run=>run.after_run && run.state === 'queued')
   const draftIndex = project.versions.length - project.versions.findIndex(v => v.id === project.draft)
   const queueAfter = !queued.length && activeRuns.length === 1 && recent?.kind === 'build' && !recent.race && mode !== 'race' ? recent.id : undefined
+  const question=project.questions?.find(q=>project.runs.some(r=>r.id===q.run && r.state==='needs_input'))
+  const answerQuestion=(text:string)=>{
+    if(!question || !text.trim() || pending)return
+    void mutate('/runs/'+question.run+'/answer',{answer:text.trim(),viewport:previewViewport(frame.current)},()=>setPrompt(''))
+  }
   const submit = () => {
+    if(question){answerQuestion(prompt);return}
     const text=refs.compose(prompt)
     const request = selection ? `页面 ${selection.path}，元素 ${selection.selector}（${selection.text}）。请只针对该元素执行这项修改：${text}` : text
     if (request.length>8000) {refs.setError('需求与附件合计超过 8000 个字符，请缩短内容。');return}
@@ -219,7 +225,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
       {panelButton(Terminal,'终端')}{panelButton(History,'历史')}{project.role==='owner' && panelButton(Database,'数据')}
     </Popup>{['终端','历史','数据'].includes(panel) && <span className="current-tool">{panel}</span>}
   </div>
-  const sendable = (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
+  const sendable = question ? !pending && !!prompt.trim() : (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
   const conversationItems = [
     ...project.messages.filter(m=>m.role !== 'plan' && !queued.some(run=>run.input_message === m.id)).map(value=>({type:'message' as const,value,time:value.created,order:value.role === 'user' ? 0 : 2})),
@@ -296,6 +302,14 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
               return <div key={'message-'+message.id} className={'message '+message.role}>{message.role === 'user' ? <p>{message.text}</p> : <><small className="agent-byline"><Sparkles size={13}/>Forma</small><DeliveryMessage text={message.text}/></>}</div>
             }
             const run = item.value
+            const asked=project.questions?.find(q=>q.run===run.id)
+            if(asked && run.state!=='cancelled')return <section key={run.id} className="agent-question" aria-label="智能体提问">
+              <small><Sparkles size={14}/>Forma · {asked.answer?'已回答':'需要你确认'}</small>
+              <p>{asked.question}</p>
+              {asked.answer ? <strong>{asked.answer}</strong> : <><div className="question-options">{asked.options.map(option=>
+                <button key={option} disabled={!canEdit || pending} onClick={()=>answerQuestion(option)}>{option}<ArrowUpRight size={14}/></button>)}</div>
+                {canEdit && <button className="question-cancel" disabled={pending} onClick={()=>void mutate('/runs/'+run.id+'/cancel',{})}>取消本次任务</button>}</>}
+            </section>
             return <RunProgress key={run.id} run={run} events={activities[run.id] ?? []} deliveries={deliveries} onStep={event=>inspectStep(run.id,event)} connection={connections[run.id]} onInspect={() => setInspected(prev=>prev.includes(run.id) ? prev : [...prev,run.id])} actions={<>
             {inProgress(run) && activeRuns.length > 1 ? <button className="quiet" disabled={!canEdit} onClick={() => void mutate('/runs/' + run.id + '/cancel', {})}><Square size={13}/>取消</button>
               : ['failed','cancelled'].includes(run.state) && <button className="quiet" disabled={!canEdit || running || pending} onClick={() => void mutate('/runs/' + run.id + '/retry', {})}><RefreshCw size={14}/>重试</button>}
@@ -334,10 +348,10 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
         {canEdit && <form className="composer iteration" onSubmit={e => {e.preventDefault();if (sendable) submit()}}>
           {selection && <button type="button" className="element-chip" onClick={() => setSelection(undefined)}>{selection.selector} · {selection.text || selection.tag} ×</button>}
           <ReferenceChips refs={refs}/>
-          <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label="修改需求" maxLength={7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>
-          <div className="compose-actions"><ComposerTools refs={refs} race={project.canRace && !running} raceSelected={mode === 'race'} onRace={()=>setMode(mode==='race' ? 'build' : 'race')}/><ModePicker mode={mode} onChange={setMode} race={project.canRace}/><span className="heading-spacer"/>
-            {activeRuns.length === 1 && !prompt.trim() && !refs.files.length ? <button type="button" className="stop-run" aria-label="停止任务" title="停止任务" disabled={pending} onClick={()=>void mutate('/runs/'+activeRuns[0].id+'/cancel',{})}><Square size={12} fill="currentColor"/></button> :
-            <button className="send" aria-label={queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button>}</div>
+          <textarea id="iteration" onKeyDown={e => submitOnEnter(e,sendable)} aria-label={question?'回答问题':'修改需求'} maxLength={question?800:7600} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={question?'选择上方答案，或在这里补充你的想法':queueAfter ? '按 Return 将消息加入队列' : '让智能体团队实现你的想法'}/>
+          <div className="compose-actions">{!question && <><ComposerTools refs={refs} race={project.canRace && !running} raceSelected={mode === 'race'} onRace={()=>setMode(mode==='race' ? 'build' : 'race')}/><ModePicker mode={mode} onChange={setMode} race={project.canRace}/></>}<span className="heading-spacer"/>
+            {!question && activeRuns.length === 1 && !prompt.trim() && !refs.files.length ? <button type="button" className="stop-run" aria-label="停止任务" title="停止任务" disabled={pending} onClick={()=>void mutate('/runs/'+activeRuns[0].id+'/cancel',{})}><Square size={12} fill="currentColor"/></button> :
+            <button className="send" aria-label={question?'提交回答':queueAfter ? '加入队列' : '发送修改'} disabled={!sendable}><ArrowUp size={18}/></button>}</div>
         </form>}
         {error && <p role="alert" className="error editor-error">{error}{error.includes('积分') && <a className="quiet" href="/settings#credits">查看套餐</a>}<button className="quiet" onClick={() => setError('')}>关闭</button></p>}
       </section>
