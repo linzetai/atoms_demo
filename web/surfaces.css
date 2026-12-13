@@ -227,17 +227,19 @@ body {font-size:14px;line-height:1.5}
 .run-heading .up {transform:rotate(180deg)}
 .run-heading .spin {animation:run-spin 1.5s linear infinite;color:var(--accent)}
 @keyframes run-spin {to{transform:rotate(360deg)}}
-.run-steps {list-style:none;padding:0 0 0 19px;margin:8px 0}
+.run-steps {list-style:none;padding:0;margin:8px 0 10px}
 .run-steps:empty {display:none}
-.run-steps li {position:relative;display:flex;align-items:flex-start;gap:8px;min-width:0;padding:4px 10px 9px 13px;border-left:1px solid var(--line);color:var(--muted);font-size:13px;line-height:20px}
-.run-steps li::before {content:'';position:absolute;left:-3px;top:11px;width:5px;height:5px;border-radius:100%;background:var(--sidebar);border:1px solid var(--muted)}
-.run-steps li.current::before {background:var(--accent);border-color:var(--accent)}
-.run-steps li:last-child {padding-bottom:2px}
-.run-steps li>svg {margin-top:3px;flex:none}
-.run-steps li>div {min-width:0}
-.run-steps small {font:12px/18px ui-monospace,monospace;overflow-wrap:anywhere}
-.run-steps .reply,.run-steps .current {color:var(--ink)}
+.run-steps>li {min-width:0;margin:8px 0}
 .run-steps .reply .agent-copy p {font-size:14px;line-height:22px;margin:0}
+.tool-group {display:flex;align-items:flex-start;flex-direction:column;gap:3px}
+.tool-toggle,.workflow-tool {display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;min-height:25px;padding:2px 6px;border-radius:6px;font:inherit;font-size:12px;line-height:18px;color:var(--muted)}
+.tool-toggle svg,.workflow-tool svg {flex:none}
+.tool-toggle[aria-expanded=true] svg {transform:rotate(90deg)}
+.tool-toggle:hover,button.workflow-tool:hover {color:var(--ink);background:var(--selected)}
+.workflow-tool small {border:1px solid var(--line);background:var(--paper);padding:0 5px;border-radius:4px;font:11px/17px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workflow-tool span {flex:none}
+.workflow-tool>svg:last-child:not(:first-child) {opacity:.6}
+.tool-error {display:flex;align-items:center;gap:6px;color:light-dark(#a13b31,#ffa298);font-size:12px}
 .run-actions {margin-left:18px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .run-actions:empty {display:none}
 .run-actions button {min-height:28px;font-size:12px}
@@ -372,7 +374,7 @@ html:has(.mobile-drawer[open]) {overflow:hidden}
 .composer-tool-list hr {margin:0}
 .editor-tool-panel .composer-tool-list {gap:0}
 .composer-submenu {display:block;width:182px;z-index:41}
-.follow{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.follow[aria-pressed=true]{background:var(--tint);color:var(--accent)}.build-terminal{background:#17181c;color:#e2e3e7;height:100%;display:flex;flex-direction:column;min-height:0}.build-terminal header{display:flex;align-items:center;gap:8px;border-bottom:1px solid #ffffff26;padding:12px 16px;font-size:13px}.build-terminal small{color:#aaa}.build-terminal [role=log]{overflow:auto;padding:12px 16px;font:13px/1.65 ui-monospace,monospace}.build-terminal p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}.build-terminal time{color:#a6abb8;margin-right:12px}.workflow-tool{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:5px 9px;display:inline-flex;align-items:center;gap:6px;font-size:12px;max-width:100%;min-width:0}.workflow-tool small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.workflow-tool svg{flex:none}
+.follow{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.follow[aria-pressed=true]{background:var(--tint);color:var(--accent)}.build-terminal{background:#17181c;color:#e2e3e7;height:100%;display:flex;flex-direction:column;min-height:0}.build-terminal header{display:flex;align-items:center;gap:8px;border-bottom:1px solid #ffffff26;padding:12px 16px;font-size:13px}.build-terminal small{color:#aaa}.build-terminal [role=log]{overflow:auto;padding:12px 16px;font:13px/1.65 ui-monospace,monospace}.build-terminal p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}.build-terminal time{color:#a6abb8;margin-right:12px}
 @media(max-width:920px){.editor-shell:not(.chat-hidden) .follow::after{content:none}.editor-shell:not(.chat-hidden) .follow{padding:6px}.editor-shell:not(.chat-hidden) .follow span{display:none}}
 .artifact-tabs .popup{flex:none}.artifact-tabs .popup summary{padding:6px;min-height:28px;gap:4px;font-size:12px}.artifact-tabs .popup-body button span{display:inline}.current-tool{font-size:12px;white-space:nowrap;color:var(--muted)}.work-overview,.work-assets{overflow:auto;flex:1;min-width:0;background:var(--canvas);padding:clamp(16px,3vw,44px)}.work-overview header,.work-assets header,.work-assets footer,.work-assets nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.work-overview header button,.work-assets header input{margin-left:auto}.work-overview h2{font-size:22px;margin:4px 0}.work-icon{background:var(--paper);padding:14px;border:1px solid var(--line);border-radius:14px}.work-overview>section,.work-overview dl{background:var(--paper);margin-top:18px;border:1px solid var(--line);border-radius:14px;padding:20px}.work-overview dl div{display:flex;justify-content:space-between;padding:8px 0}.work-overview p,.work-overview dd{color:var(--muted)}.work-assets input,.work-assets textarea{border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);padding:8px 12px;min-width:0}.work-assets nav{margin:12px 0}.work-assets nav button,.work-assets [aria-selected=true]{padding:5px 9px;border-radius:8px}.work-assets [aria-pressed=true],.work-assets [aria-selected=true]{background:var(--selected)}.asset-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px}.asset-tree{display:grid;gap:2px}.asset-cards a,.asset-tree a{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);overflow-wrap:anywhere;min-width:0}.asset-cards a{align-items:flex-start;flex-direction:column}.asset-tree small{margin-left:auto}.work-assets footer{margin-top:14px}.work-assets form,.work-assets label{display:grid;gap:8px}.work-assets form{margin-top:15px;max-width:480px}.work-assets label{font-size:13px}
 @media(max-width:1100px){.artifact-tabs .popup summary span{display:none}.artifact-tabs .popup-body{position:fixed}}

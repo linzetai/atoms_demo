@@ -13,8 +13,8 @@ export function fileActivity(event:Activity) {
       return {path:value.path,code:'',hint:'正在写入 · '+value.characters.toLocaleString()+' 字符'}
     }catch{return null}
   }
-  if(event.kind==='tool' && /^(read_file|write_file) src\//.test(event.text)){
-    return {path:event.text.split(' ')[1],code:'',hint:event.text.startsWith('read')?'正在读取文件':'正在写入文件'}
+  if(event.kind==='tool' && /^(read_file|write_file) (?:src\/.+|index\.html|app\.json)$/.test(event.text)){
+    return {path:event.text.slice(event.text.indexOf(' ')+1),code:'',hint:event.text.startsWith('read')?'正在读取文件':'正在写入文件'}
   }
   return null
 }
