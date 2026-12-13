@@ -199,7 +199,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const question=project.questions?.find(q=>project.runs.some(r=>r.id===q.run && r.state==='needs_input'))
   const answerQuestion=(text:string)=>{
     if(!question || !text.trim() || pending)return
-    void mutate('/runs/'+question.run+'/answer',{answer:text.trim(),viewport:previewViewport(frame.current)},()=>setPrompt(''))
+    void mutate('/runs/'+question.run+'/answer',{answer:text.trim(),viewport:previewViewport(frame.current)},()=>setPrompt(current=>current===text?'':current))
   }
   const submit = () => {
     if(question){answerQuestion(prompt);return}

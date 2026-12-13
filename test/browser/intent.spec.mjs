@@ -34,7 +34,13 @@ for(const width of [390,1440])test(width+' 问题刷新后仍可回答，选项�
   await page.reload()
   if(width===390){
     await page.getByRole('textbox',{name:'回答问题'}).fill('用来现场讲解，做成 4 页幻灯片')
+    let release
+    const hold=new Promise(resolve=>{release=resolve})
+    await page.route('**/runs/*/answer',async route=>{await hold;await route.continue()})
     await page.getByRole('button',{name:'提交回答'}).click()
+    await page.getByRole('textbox',{name:'回答问题'}).fill('下一轮请加上日期')
+    release()
+    await expect(page.getByRole('textbox',{name:'修改需求'})).toHaveValue('下一轮请加上日期')
   }else await card.getByRole('button',{name:'制作现场讲解的幻灯片'}).click()
   await expect(page.getByRole('link',{name:/下载 .*\.pptx/})).toBeVisible()
   const done=await project(page)
@@ -55,4 +61,26 @@ test('已有网页可以转成幻灯片，历史版本仍可查看',async({page,
   await expect(page.getByRole('link',{name:/下载 .*\.pptx/})).toBeVisible()
   const p=await project(page)
   expect(p.versions.map(v=>v.presentation)).toEqual([true,false])
+})
+
+test('提问取消后关闭回答入口，其他访客不能代答',async({page,playwright},info)=>{
+  await submitHome(page,'有些活动数据，帮我整理一下，看情况再定')
+  const card=page.getByRole('region',{name:'智能体提问'})
+  await expect(card).toBeVisible()
+  const p=await project(page)
+  const origin=info.project.use.baseURL
+  const answer=origin+'/api/projects/'+p.id+'/runs/'+p.questions[0].run+'/answer'
+  const outsider=await playwright.request.newContext()
+  try {
+    const res=await outsider.post(answer,{headers:{origin},data:{answer:'制作网页'}})
+    expect(res.status()).toBe(404)
+  } finally {await outsider.dispose()}
+  await card.getByRole('button',{name:'取消本次任务'}).click()
+  await expect(card).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('textbox',{name:'修改需求'})).toBeVisible()
+  expect((await page.request.post(answer,{headers:{origin},data:{answer:'制作网页'}})).status()).toBe(409)
+  const ended=await project(page)
+  expect(ended.credits.available).toBe(p.credits.available)
+  expect(ended.versions).toHaveLength(0)
 })
