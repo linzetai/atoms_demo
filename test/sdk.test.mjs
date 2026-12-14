@@ -53,7 +53,7 @@ test('catalog rights, quote binding, paid, free, developer ledger, earnings conv
   assert.equal((await call(owner,'admin/models',config)).statusCode,200)
   assert.equal((await call(owner,'admin/models',config)).statusCode,409)
   const files=Object.entries({'index.html':'<head></head>','backend/index.mjs':'export const handlers={read:()=>1}',
-    'app.json':JSON.stringify({backend:{model:true,actions:['read'],metered:['read']}})}).map(([path,text])=>({path,content:Buffer.from(text).toString('base64')}))
+    'app.json':JSON.stringify({collections:{notes:{mode:'account',fields:{note:'string'}}},backend:{model:true,actions:['read'],metered:['read']}})}).map(([path,text])=>({path,content:Buffer.from(text).toString('base64')}))
   const {id}=(await call(owner,'projects/import',{title:'test',files})).json()
   const {url}=(await call(owner,'projects/'+id+'/publish',{})).json()
   const endpointPath='app-account'+new URL(url).pathname.slice(0,-1)
@@ -71,6 +71,15 @@ test('catalog rights, quote binding, paid, free, developer ledger, earnings conv
   }
   await save({})
   assert.equal((await quote(guest)).statusCode,401)
+  const access=(capability,enabled)=>call(owner,sdk+'/access',{capability,enabled})
+  assert.equal((await access('function/read',false)).statusCode,200)
+  assert.equal((await quote(user)).statusCode,409)
+  assert.equal((await access('function/read',true)).statusCode,200)
+  const note=()=>call(user,endpointPath.replace('app-account','app-data'),{collection:'notes',action:'create',key:'note-0001',fields:{note:'hello'}})
+  assert.equal((await access('write/notes',false)).statusCode,200)
+  assert.equal((await note()).statusCode,409)
+  assert.equal((await access('write/notes',true)).statusCode,200)
+  assert.equal((await note()).statusCode,200)
   const stale=(await quote(user)).json().token
   await save({guestDaily:1})
   assert.equal((await invoke(user,stale)).statusCode,409)

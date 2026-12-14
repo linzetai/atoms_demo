@@ -127,6 +127,7 @@ export function registerAppBackend(app, {db, runs, config, rootFor, manifest, co
     const version = rootFor(scope, key, ticket)
     const spec = (await manifest(runs, version)).backend
     if (!version || !spec?.actions.includes(action)) return reply.code(404).send({error: '后端函数不存在'})
+    if (runs.paused?.(version.project,'function/'+action)) return reply.code(409).send({error:'开发者已暂停此云函数'})
     if (spec.metered?.includes(action)) return reply.code(403).send({error:'请在 Forma 中确认本次解读'})
     if (request.body == null || !Object.hasOwn(request.body, 'input')) {
       return reply.code(400).send({error: '请求缺少 input'})

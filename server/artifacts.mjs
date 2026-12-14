@@ -238,6 +238,7 @@ export function createArtifacts(db, runs, config, preview) {
       return reply.code(400).send({error: '提交字段不符合数据定义'})
     }
     if (scope === 'examples') return {id: 'example'}
+    if (runs.paused?.(version.project,'write/'+collection))return reply.code(409).send({error:'开发者已暂停写入此集合'})
     const environment = scope === 'apps' ? 'live' : 'preview'
     const result = db.tx(() => {
       const previous = db.get('SELECT id FROM records WHERE project=? AND environment=? AND collection=? AND nonce=?',

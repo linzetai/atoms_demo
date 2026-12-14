@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Terminal, ScanEye, Sparkles, Zap} from 'lucide-react'
+import {SlidersHorizontal, ArrowLeft, ArrowUp, ArrowUpRight, Code2, Database, GitCompareArrows, ChevronDown, ChevronsLeft, ChevronsRight, FolderOpen, History, Monitor, MousePointer2, RefreshCw, Smartphone, Tablet, Type, Palette, Eye, Share2, Search, Square, Menu, Play, MoreHorizontal, Layers, ChevronRight, ChevronLeft, Maximize, Download, Presentation, Terminal, ScanEye, Sparkles, Zap} from 'lucide-react'
 import {Drawer,useCompact,useCompactToolbar} from './mobile'
 import {ComposerTools,ReferenceChips,themes,useComposerReferences} from './composer-tools'
+import {SDKPanel} from './sdk-panel'
 import {ProjectOverview,ProjectAssets} from './project-workspace'
 import {activityPanel,BuildTerminal,fileActivity} from './follow-agent'
 import {RunProgress} from './run-progress'
@@ -25,7 +26,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const [connections,setConnections] = useState<Record<string,string>>({})
   const sequence = useRef(0)
   const [choice, setChoice] = useState<string>()
-  const [requestedPanel, setPanel] = useState(location.hash === '#code' ? '代码' : '预览')
+  const [requestedPanel, setPanel] = useState(location.hash === '#code' ? '代码' : location.hash==='#sdk'?'应用配置':'预览')
   const [chatHidden,setChatHidden] = useState(false)
   const [following,setFollowing] = useState(true)
   const [pinned,setPinned] = useState<{event?:Activity;runId:string}>()
@@ -34,7 +35,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const [sharing,setSharing] = useState(false)
   const [renaming,setRenaming] = useState(false)
   const [shareNote,setShareNote] = useState('')
-  const [mobileSide, setMobileSide] = useState('对话')
+  const [mobileSide, setMobileSide] = useState(location.hash==='#sdk'?'产物':'对话')
   const [device, setDevice] = useState('桌面')
   const [selecting, setSelecting] = useState<''|'element'|'text'>('')
   const [textEdit,setTextEdit] = useState<{target:Selection;value:string}>()
@@ -225,8 +226,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   const artifactTabs=<div className="tabs artifact-tabs" role="toolbar" aria-label="工作区工具">
     {panelButton(Eye,'预览')}{project.draft && panelButton(Layers,'概览')}{panelButton(Code2,'代码')}{panelButton(FolderOpen,'素材')}
     <Popup label="更多工作区工具" trigger={<><MoreHorizontal size={16}/><span>更多</span></>}>
-      {panelButton(Terminal,'终端')}{panelButton(History,'历史')}{project.role==='owner' && panelButton(Database,'数据')}
-    </Popup>{['终端','历史','数据'].includes(panel) && <span className="current-tool">{panel}</span>}
+      {!project.deck_style&&panelButton(SlidersHorizontal,'应用配置')}{panelButton(Terminal,'终端')}{panelButton(History,'历史')}{project.role==='owner' && panelButton(Database,'数据')}
+    </Popup>{['终端','历史','数据','应用配置'].includes(panel) && <span className="current-tool">{panel}</span>}
   </div>
   const sendable = question ? !pending && !!prompt.trim() : (!running || !!queueAfter) && !pending && !refs.reading && !!(prompt.trim() || refs.files.length)
   const deliveries = new Set(project.messages.filter(m => m.role !== 'user').map(m => m.text.trim()))
@@ -269,6 +270,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           {canEdit && <button onClick={() => setRenaming(true)}>重命名</button>}
           {canEdit && version && <button disabled={pending} onClick={() => void mutate<{id:string}>('/versions/'+version.id+'/clone',{},result => location.assign('/projects/'+result.id))}>克隆当前版本</button>}
           <a href="/my-projects"><FolderOpen size={15}/>所有项目</a>
+          {!project.deck_style&&<button onClick={()=>choosePanel('应用配置')}><SlidersHorizontal size={15}/>应用配置</button>}
           <button onClick={() => choosePanel('历史')}><History size={15}/>版本历史</button>
           {version && <a href={'/api'+versionRoute+'/export'}>下载当前版本 ZIP</a>}
           {canEdit && version && !version.presentation && <button disabled={running || pending} onClick={()=>setUploadBase(version)}>回传为新草稿</button>}
@@ -395,6 +397,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           <><div className="file-list"><strong>文件</strong><label className="search-field"><Search size={14}/><input aria-label="搜索文件" placeholder="搜索文件" value={fileQuery} onChange={e => setFileQuery(e.target.value)}/></label>{files.filter(name => name.toLowerCase().includes(fileQuery.toLowerCase())).map(name => <button key={name} className={file === name ? 'active' : ''} onClick={() => setFile(name)}>{name}</button>)}</div>
             <div className="source-code"><div className="preview-toolbar"><strong>{file}</strong><span className="heading-spacer"/><button className="quiet" aria-pressed={diff} onClick={() => setDiff(!diff)}><GitCompareArrows size={15}/>{diff ? '查看源码' : '查看差异'}</button></div>
               <pre>{diff ? code?.diff || '无文件差异' : code?.text || '正在读取…'}</pre></div></> : <div className="empty">构建成功后查看源码。</div>}</div>}
+        {panel==='应用配置'&&<div className="work-overview"><SDKPanel project={project}/></div>}
         {panel==='概览' && <ProjectOverview project={project} onEdit={canEdit?()=>setRenaming(true):undefined} onPublish={canPublish?()=>setPublishOpen(true):undefined}/>}
         {panel==='素材' && <ProjectAssets route={route} project={project} version={version} canEdit={canEdit}/>}
         {panel === '历史' && <div className="list-panel"><h2>版本历史</h2>{project.versions.map((item,index) => <article key={item.id} className="version-item">
@@ -414,7 +417,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
       <button className="quiet" onClick={()=>setMobileSide('对话')}><ArrowLeft size={15}/>返回对话</button>
       <span className="heading-spacer"/>
       <Popup label="工作区视图" align="end" trigger={<MoreHorizontal size={17}/>}>
-        {['预览','代码','历史',...(project.role==='owner'?['数据']:[])].map(name=><button key={name} onClick={()=>choosePanel(name)}>{name}</button>)}
+        {['预览','代码','历史',...(!project.deck_style?['应用配置']:[]),...(project.role==='owner'?['数据']:[])].map(name=><button key={name} onClick={()=>choosePanel(name)}>{name}</button>)}
         {designActions}
         {canPublish && <button disabled={running || !project.draft} onClick={()=>setPublishOpen(true)}>发布</button>}
       </Popup>

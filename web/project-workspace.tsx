@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {FileText,Folder,Image,Presentation,Upload} from 'lucide-react'
+import {SDKPanel} from './sdk-panel'
 import {api,type Project,type Version} from './api'
 
 export function ProjectOverview({project,onEdit,onPublish}:{project:Project;onEdit?:()=>void;onPublish?:()=>void}){
@@ -9,6 +10,7 @@ export function ProjectOverview({project,onEdit,onPublish}:{project:Project;onEd
       {onPublish&&<button className="primary" onClick={onPublish} disabled={!project.draft}>{project.publicUrl?'发布管理':'发布应用'}</button>}</section>
     <dl><div><dt>线上应用版本</dt><dd>{project.published?'V'+(project.versions.length-project.versions.findIndex(v=>v.id===project.published)):'尚未发布'}</dd></div>
       <div><dt>当前草稿</dt><dd>{project.draft?'V'+(project.versions.length-project.versions.findIndex(v=>v.id===project.draft)):'生成中'}</dd></div></dl>
+    {!project.deck_style&&<SDKPanel project={project}/>}
   </section>
 }
 

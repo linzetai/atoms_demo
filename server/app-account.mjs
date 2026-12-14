@@ -37,6 +37,7 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
       freeRemaining:loggedIn ? 0 : remaining(),available:loggedIn ? credits.accountBalance(request) : 0}
     if (action === 'status') return status
     if (!backend?.metered?.includes(operation)) throw failure(400,'应用未声明此计费操作')
+    if(runs.paused(version.project,'function/'+operation))throw failure(409,'开发者已暂停此云函数')
     const plan=config.catalog.resolve(version.project)
     const binding = digest(JSON.stringify([request.owner,request.session,version.id,operation,input,day,status.cost,backend.updated,plan.revision]))
     if (action === 'quote') {

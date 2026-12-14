@@ -21,6 +21,9 @@ export function setupSDK(db,runs,config) {
     micros INTEGER,created INTEGER NOT NULL,revision INTEGER NOT NULL,provider TEXT NOT NULL,
     cacheRead INTEGER,cacheWrite INTEGER,rates TEXT NOT NULL)`)
   db.run('CREATE INDEX IF NOT EXISTS app_usage_scope ON app_model_usage(project,created)')
+  db.run(`CREATE TABLE IF NOT EXISTS app_restrictions(project TEXT NOT NULL,capability TEXT NOT NULL,
+    actor TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(project,capability))`)
+  runs.paused=(project,capability)=>!!db.get('SELECT 1 FROM app_restrictions WHERE project=? AND capability=?',project,capability)
   const catalog=createCatalog(db,config)
   runs.appPricing=(project,spec)=>{
     if (!project || !spec?.model) return spec
@@ -78,8 +81,23 @@ export function registerSDK(app,{db,runs,project,config,credits}) {
       FROM app_model_usage m LEFT JOIN credit_uses u ON u.id=m.id
       LEFT JOIN credit_uses d ON d.id='model-'||m.id LEFT JOIN app_earnings e ON e.charge=m.id
       WHERE m.project=? AND m.created>=? GROUP BY m.environment,m.operation,m.model,m.provider ORDER BY max(m.created) DESC`,p.id,Date.now()-30*86400000)
-    return {...spec,rows,models:catalog.list(c),settings,share:c.share,billing:c.enabled,revision:c.revision,spent,
+    const paused=db.all('SELECT capability FROM app_restrictions WHERE project=?',p.id).map(x=>x.capability)
+    return {...spec,paused,rows,models:catalog.list(c),settings,share:c.share,billing:c.enabled,revision:c.revision,spent,
       available:credits.summary(request,p).available,registered:!!p.workspace}
+  })
+  app.post('/api/projects/:id/sdk/access',async request=>{
+    const p=project(request,'owner')
+    if(!p.workspace||!request.account)throw failure(403,'请先登录并将项目保存到工作区')
+    const {capability,enabled}=request.body??{}
+    const {functions,collections}=await definitions(p)
+    const known=[...functions.map(name=>'function/'+name),...collections.map(row=>'write/'+row.split(' ')[0])]
+    if(!known.includes(capability)||typeof enabled!=='boolean')throw failure(400,'功能名称无效')
+    return db.tx(()=>{
+      project(request,'owner')
+      if(enabled)db.run('DELETE FROM app_restrictions WHERE project=? AND capability=?',p.id,capability)
+      else db.run('INSERT OR IGNORE INTO app_restrictions VALUES(?,?,?,?)',p.id,capability,request.owner,Date.now())
+      return {capability,enabled}
+    })
   })
   app.post('/api/projects/:id/sdk',async request=>{
     const p=project(request,'owner')

@@ -21,6 +21,7 @@ export function registerPrivateData(app,db,runs,preview) {
     const {privateCollections,accountNames} = await manifest(runs,version)
     const {collection,action,id,fields} = body
     if (typeof collection !== 'string' || !Object.hasOwn(privateCollections,collection)) throw failure(404,'集合不存在')
+    if (['create','update'].includes(action)&&runs.paused?.(version.project,'write/'+collection)) throw failure(409,'开发者已暂停写入此集合')
     const schema = privateCollections[collection]
     const account = accountNames?.includes(collection)
     if (account && !request.account) throw failure(401,'请使用 Forma 账号登录后再同步记录')
