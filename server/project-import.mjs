@@ -1,6 +1,7 @@
 import {copyFile, mkdir, rm, writeFile} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
 import {isUtf8} from 'node:buffer'
+import {planPackages, httpEntry} from './packages.mjs'
 import {scaffold} from './build.mjs'
 import {maxAssetBytes, maxProjectBytes, maxProjectFiles, maxSourceBytes, projectFileKind} from './project-files.mjs'
 import {readBackendSpec} from './backend-spec.mjs'
@@ -24,7 +25,7 @@ function decodeFiles(files) {
     names.add(key)
     const bytes = Buffer.from(content, 'base64')
     if (bytes.toString('base64') !== content) throw failure(400, '文件编码无效')
-    if (bytes.length > (kind === 'asset' ? maxAssetBytes : maxSourceBytes)) {
+    if (bytes.length > (kind === 'asset' ? maxAssetBytes : path.endsWith('package-lock.json') ? 1024*1024 : maxSourceBytes)) {
       throw failure(413, '文件过大，请精简后再导入 ' + path)
     }
     if (kind === 'source' && (!isUtf8(bytes) || bytes.includes(0))) {
@@ -41,7 +42,7 @@ function decodeFiles(files) {
       if (names.has(parts.join('/'))) throw failure(400, '文件与文件夹重名')
     }
   }
-  if (!entries.get('index.html')?.toString().trim()) {
+  if (!['index.html','frontend/index.html','client/index.html'].some(name=>entries.get(name)?.toString().trim())) {
     throw failure(400, '请上传包含 index.html 的项目根目录')
   }
   return entries
@@ -50,6 +51,7 @@ function decodeFiles(files) {
 async function prepareImport(dir, entries) {
   await mkdir(dir, {recursive: true})
   for (const file of ['package.json', 'package-lock.json', 'vite.config.mjs']) {
+    if (entries.has(file) || (file === 'package-lock.json' && entries.has('package.json'))) continue
     await copyFile(join(scaffold, file), join(dir, file))
   }
   for (const [path, bytes] of entries) {
@@ -63,8 +65,13 @@ async function prepareImport(dir, entries) {
   } catch (error) {
     throw failure(400, error.message)
   }
-  if (!!spec !== entries.has('backend/index.mjs')) {
+  await planPackages(dir)
+  if (spec && !entries.has('backend/index.mjs')) {
     throw failure(400, '请同时提供 backend/index.mjs 和 app.json 中的 backend.actions 声明')
+  }
+  if (!spec && [...entries.keys()].some(name => /^(backend|server)\//.test(name)) &&
+      (!await httpEntry(dir) || entries.get('backend/index.mjs')?.length === 0)) {
+    throw failure(400, '请提供 Node.js 后端入口 index.js、server.js 或声明 scripts.start 为 node 入口文件')
   }
 }
 
@@ -124,7 +131,7 @@ export function registerProjectImport(app, {db, runs, makeProject, credits, proj
         await rm(out, {recursive:true, force:true})
         await mkdir(out)
         const missing = /(?:resolve import|resolve module|resolve)\s+["']([^"'\r\n]{1,100})["']/i.exec(error.message)
-        const reason = missing ? '找不到依赖或文件「' + missing[1] + '」。' : '请检查入口文件、语法和依赖。'
+        const reason = /^(?:npm |Node\.js )/.test(error.message) ? error.message : missing ? '找不到依赖或文件「' + missing[1] + '」。' : '请检查入口文件、语法和依赖。'
         note = '源码已导入，首次构建未通过。' + reason + '可以让智能体修复构建并保留原有功能。'
       }
       const result = credits.once(request, () => {

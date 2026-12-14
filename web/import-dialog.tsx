@@ -44,7 +44,7 @@ export function ImportDialog({folder, target, onClose}: {folder?:string; target?
 
   async function submit() {
     if (!title.trim() || !project || busy) return
-    setBusy('正在上传和构建项目…')
+    setBusy('正在上传、安装依赖并构建项目…')
     setError('')
     try {
       const result = await api<{id:string}>(target ? '/projects/'+target.id+'/import' : '/projects/import', {
@@ -94,7 +94,7 @@ export function ImportDialog({folder, target, onClose}: {folder?:string; target?
           <button type="button" className="quiet" disabled={!!busy} onClick={() => directory.current?.click()}><FolderOpen size={16}/>选择文件夹</button>
         </div>
       </div>}
-      <p className="import-help">支持静态网页、Vite + React 和 Forma 导出包。项目需包含 index.html，最多 200 个文件，合计 8 MB。构建使用平台依赖，自动跳过 .env、node_modules 和构建配置。</p>
+      <p className="import-help">支持静态网页、Vite、Node.js API 和 Forma 导出包。index.html 放根目录、frontend 或 client，后端放 backend 或 server。自动安装 npm 公共依赖，跳过 .env、node_modules、自定义配置和安装脚本。最多 200 个文件，合计 8 MB。</p>
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <div role="status"><LoaderCircle size={16}/>{busy}</div>}
       {project && <footer><button type="button" className="quiet" onClick={onClose} disabled={!!busy}>取消</button>

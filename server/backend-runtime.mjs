@@ -1,3 +1,4 @@
+import {setupSource, packageMounts} from './packages.mjs';
 import { spawn } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -49,15 +50,16 @@ function containerUidGid() {
   return `${process.getuid()}:${process.getgid()}`;
 }
 
-function dockerArgs(image, entry, worker, name) {
+function dockerArgs(image, root, worker, name) {
   return [
     'run', '--rm', '--pull=never', '--log-driver=none', '--name', name, '-i', '--network=none', '--read-only', '--user', containerUidGid(),
     '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=32',
     '--memory=128m', '--memory-swap=128m', '--cpus=1',
     '--ulimit', 'fsize=1048576:1048576', '--ulimit', 'nofile=64:64',
-    '--mount', `type=bind,src=${entry},dst=/backend-entry.mjs,readonly`,
+    '--tmpfs','/work:rw,size=32m,mode=1777','--tmpfs','/tmp:rw,size=8m,mode=1777',
+    '--mount','type=bind,src='+root+',dst=/source,readonly', ...packageMounts(root),
     '--mount', `type=bind,src=${worker},dst=/opt/backend-worker.mjs,readonly`,
-    '--entrypoint=/usr/bin/timeout', image, '-k', '2s', '37s', 'node', '/opt/backend-worker.mjs',
+    '--entrypoint=/usr/bin/timeout', image, '-k', '2s', '37s', '/bin/sh', '-ec', setupSource + 'exec node /opt/backend-worker.mjs',
   ];
 }
 
@@ -81,10 +83,10 @@ function removeContainer(name) {
   });
 }
 
-async function invoke({ image, entryPath, workerPath, request, model, signal }) {
+async function invoke({ image, root, workerPath, request, model, signal }) {
   if (signal?.aborted) throw failure(504, SAFE_STATUS.get(504));
   const containerName = `atoms-backend-${randomUUID().replaceAll('-', '')}`;
-  const child = spawn('docker', dockerArgs(image, entryPath, workerPath, containerName), {
+  const child = spawn('docker', dockerArgs(image, root, workerPath, containerName), {
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });
   return await new Promise((resolvePromise, rejectPromise) => {
@@ -200,16 +202,15 @@ export function createBackendRuntime({ image = DEFAULT_IMAGE, maxConcurrent = 2 
     try {
       if (signal?.aborted) throw failure(504, SAFE_STATUS.get(504));
       const root = await realpath(resolve(dir));
-      const backendPath = resolve(root, 'backend');
-      const backendStat = await lstat(backendPath).catch(() => null);
-      if (!backendStat?.isDirectory() || backendStat.isSymbolicLink()) throw failure(400, SAFE_STATUS.get(400));
-      const entryPath = await regularFile(resolve(backendPath, 'index.mjs'));
+      const entry = request.entry ?? 'backend/index.mjs';
+      const entryPath = await regularFile(resolve(root,entry));
+      if (entryPath !== resolve(root,entry)) throw failure(400, SAFE_STATUS.get(400));
       const canonicalRelative = relative(root, entryPath);
       if (!canonicalRelative || canonicalRelative === '..' || canonicalRelative.startsWith(`..${sep}`) || isAbsolute(canonicalRelative)) {
         throw failure(400, SAFE_STATUS.get(400));
       }
       const workerPath = await regularFile(WORKER_PATH);
-      return await invoke({ image, entryPath, workerPath, request, model, signal });
+      return await invoke({ image, root, workerPath, request, model, signal });
     } catch (error) {
       if (error?.statusCode && SAFE_STATUS.has(error.statusCode)) throw error;
       throw failure(502, SAFE_STATUS.get(502));
@@ -219,6 +220,11 @@ export function createBackendRuntime({ image = DEFAULT_IMAGE, maxConcurrent = 2 
   }
 
   return {
+    http({dir, entry, http, signal}) {
+      const request = {type:'http',entry,http};
+      encodeLine(request, MAX_INPUT);
+      return execute({dir, request, signal});
+    },
     run({ dir, action, input, model, signal }) {
       if (!dir || typeof action !== 'string' || !action) {
         return Promise.reject(failure(400, SAFE_STATUS.get(400)));

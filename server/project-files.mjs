@@ -8,7 +8,7 @@ const excluded = /^(?:node_modules|__MACOSX|coverage|\.git|\.svn|\.hg|\.idea|\.v
 const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i
 const configFile = /^(?:(?:vite|postcss|tailwind|webpack|eslint|prettier|babel|rollup|next)\.config\..+|(?:tsconfig|jsconfig)(?:\..*)?\.json|package(?:-lock)?\.json|.*(?:credentials|secrets?|private[-_]?key).*\.json)$/i
 const asset = /\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$/i
-const source = /\.(?:html|js|jsx|mjs|ts|tsx|json|css|svg|txt|csv|webmanifest)$/i
+const source = /\.(?:html|js|jsx|mjs|cjs|md|ts|tsx|json|css|svg|txt|csv|webmanifest)$/i
 
 /** @param {string} path */
 export function validPath(path) {
@@ -22,8 +22,9 @@ export function validPath(path) {
 export function projectFileKind(path) {
   if (!validPath(path)) return null
   const name = path.split('/').at(-1)
-  if (configFile.test(name) || /^(?:dist|build|out)\//i.test(path)) return null
-  if (/^backend\//i.test(path)) return path === 'backend/index.mjs' ? 'source' : null
+  if (/^(?:(?:frontend|client|server|backend)\/)?package(?:-lock)?\.json$/.test(path)) return 'source'
+  if (path === 'forma-export.json') return null
+  if (configFile.test(name) || /(?:^|\/)(?:dist|build|out)\//i.test(path)) return null
   if (asset.test(name)) return 'asset'
   return source.test(name) ? 'source' : null
 }

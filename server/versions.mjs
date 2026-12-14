@@ -1,3 +1,5 @@
+import {existsSync} from 'node:fs'
+import {modulesDir} from './packages.mjs'
 import {cp, readFile, rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createTwoFilesPatch} from 'diff'
@@ -54,6 +56,8 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
     const id = uuid()
     try {
       await cp(runs.sourceDir(v.source), runs.sourceDir(id), {recursive: true})
+      const packages = modulesDir(runs.sourceDir(v.source))
+      if (existsSync(packages)) await cp(packages,modulesDir(runs.sourceDir(id)),{recursive:true,verbatimSymlinks:true})
       await cp(runs.distDir(v.source), runs.distDir(id), {recursive: true})
       db.tx(() => {
         db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)', id, target.id, null, id, '从历史版本克隆', Date.now(), null)

@@ -3,6 +3,7 @@ import {cp, mkdir, readFile, readdir, realpath, rm, stat, symlink} from 'node:fs
 import {basename, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+import {frontRoot, httpEntry, installPackages, setupSource, packageMounts} from './packages.mjs'
 import {readBackendSpec} from './backend-spec.mjs'
 import {maxSourceBytes, projectFileKind} from './project-files.mjs'
 import {createBackendRuntime} from './backend-runtime.mjs'
@@ -32,7 +33,7 @@ export async function listFiles(dir, prefix = '') {
 
 export async function readSource(dir, name) {
   const path = await realpath(sourceFile(dir, name))
-  if (!path.startsWith(await realpath(dir) + sep) || (await stat(path)).size > maxSourceBytes) {
+  if (!path.startsWith(await realpath(dir) + sep) || (await stat(path)).size > (name.endsWith('package-lock.json') ? 1024*1024 : maxSourceBytes)) {
     throw new Error('文件超过读取范围')
   }
   return readFile(path, 'utf8')
@@ -46,7 +47,7 @@ export async function prepareSource(base, dir) {
 // relative assets need to retain their original paths on every rebuild.
 async function copyStaticFiles(dir, out) {
   for (const name of await listFiles(dir)) {
-    if (!projectFileKind(name) || /^(?:backend\/|public\/|index\.html$|app\.json$)/.test(name)) continue
+    if (!projectFileKind(name) || /^(?:backend\/|server\/|public\/|server\.[cm]?js$|index\.html$|app\.json$)|(?:^|\/)package(?:-lock)?\.json$|\.md$/i.test(name)) continue
     if (/\.(?:tsx?|jsx)$/i.test(name)) continue
     await cp(join(dir, name), join(out, name), {force: false})
   }
@@ -59,6 +60,19 @@ export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {})
     const job = tail.then(async () => {
       signal.throwIfAborted()
       const spec = await readBackendSpec(dir)
+      const root = frontRoot(dir)
+      const front = join(dir,root)
+      if (!trusted) await installPackages(dir,image,signal,emit)
+      const entry = !spec && await httpEntry(dir)
+      if (entry) {
+        emit('build','正在检查 Node.js 服务 '+entry)
+        try {
+          await backend.http({dir,entry,signal})
+        } catch (error) {
+          if (error.statusCode !== 502 && error.statusCode !== 504) throw error
+          throw Object.assign(new Error('Node.js 后端启动失败，请检查 '+entry+' 的依赖和监听逻辑。'),{buildFailure:true})
+        }
+      }
       if (spec) {
         emit('build', '正在验证应用后端函数')
         await backend.validate({dir, actions: spec.actions, signal})
@@ -75,7 +89,7 @@ export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {})
             await exec(process.execPath, [
               join(repo, 'node_modules/vite/bin/vite.js'), 'build', '--base=./', '--config',
               join(scaffold, 'vite.config.mjs'), '--outDir', out, '--emptyOutDir'
-            ], {cwd: dir, signal, timeout: 45_000})
+            ], {cwd: front, signal, timeout: 45_000})
           } finally {
             await rm(link, {force: true})
           }
@@ -89,17 +103,19 @@ export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {})
               `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
               '--tmpfs', '/work:rw,size=64m,mode=1777', '--tmpfs', '/tmp:rw,size=16m,mode=1777',
               '--mount', `type=bind,src=${dir},dst=/source,readonly`,
-              '--mount', `type=bind,src=${out},dst=/out`, image
+              '--mount', `type=bind,src=${out},dst=/out`, ...packageMounts(dir),
+              '--entrypoint=/bin/sh', image, '-ec', setupSource +
+              'cd /work/'+root+' && node /opt/builder/node_modules/vite/bin/vite.js build --base=./ --config /opt/builder/vite.config.mjs --configLoader native --outDir /out --emptyOutDir'
             ], {signal, timeout: 45_000, maxBuffer: 256 * 1024})
           } finally {
             await exec('docker', ['rm', '-f', name], {timeout: 5_000}).catch(() => {})
           }
         }
         await stat(join(out, 'index.html'))
-        const html = await readFile(join(dir, 'index.html'), 'utf8')
+        const html = await readFile(join(front, 'index.html'), 'utf8')
         if (!/<script\b[^>]*\btype\s*=\s*["']?module\b/i.test(html) ||
             /<script\b(?![^>]*\btype\s*=\s*["']?module\b)[^>]*\bsrc\s*=/i.test(html)) {
-          await copyStaticFiles(dir, out)
+          await copyStaticFiles(front, out)
         }
         emit('build', '构建完成')
       } catch (error) {

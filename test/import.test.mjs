@@ -105,12 +105,16 @@ test('拒绝非法路径、配置、重复文件和错误的后端声明，失�
   const {root, request, call} = await setup(t)
   const initial = await readdir(join(root,'versions'))
   for (const path of ['../test.js','a\\b.js','.env','src/.env.js','/app.js','package.json',
-    'node_modules/entry.js','postcss.config.js','backend/private.js','Index.html','C:/project/file.js']) {
+    'node_modules/entry.js','postcss.config.js','backend/.env.js','Index.html','C:/project/file.js']) {
     const reply = await request('/projects/import',{title:'失败示例',files:[index,file(path,'sample')]})
     assert.equal(reply.statusCode,400,path)
   }
   for (const files of [[file('app.js','text')],[index,file('app.json','{')],[index,file('backend/index.mjs','')]]) {
     assert.equal((await request('/projects/import',{title:'无效',files})).statusCode,400)
+  }
+  for(const dependency of ['file:../../secret','git+ssh://example/repo','https://example.com/foo.tgz']) {
+    const files=[index,file('package.json',JSON.stringify({dependencies:{foo:dependency}}))]
+    assert.equal((await request('/projects/import',{title:'外部地址',files})).statusCode,400)
   }
   const large = file('large.js',Buffer.alloc(192*1024+1,65))
   assert.equal((await request('/projects/import',{title:'无效',files:[index,large]})).statusCode,413)

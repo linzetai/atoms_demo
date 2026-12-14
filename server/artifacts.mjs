@@ -62,6 +62,24 @@ export async function manifest(runs, version) {
 const bridge = `
 (() => {
   const meta = window.__atoms;
+  const routeApi = url => {
+    const target = new URL(url,location.href);
+    if (target.origin === location.origin && (target.pathname === '/api' || target.pathname.startsWith('/api/')))
+      return meta.base + target.pathname.slice(1) + target.search;
+    return url;
+  };
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (resource,options) => {
+    if (resource instanceof Request) {
+      const target = routeApi(resource.url);
+      return nativeFetch(target === resource.url ? resource : new Request(target,resource),options);
+    }
+    return nativeFetch(routeApi(resource),options);
+  };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method,url,...args) {
+    return open.call(this,method,routeApi(url),...args);
+  };
   if (meta.waitForScripts) {
     const loading = document.createElement('style');
     loading.textContent = 'body { visibility: hidden !important } html::before { content: "正在加载应用…"; position: fixed; inset: 0; display: grid; place-items: center; font: 14px system-ui; color: #808080 }';
@@ -183,7 +201,7 @@ export function createArtifacts(db, runs, config, preview) {
     reply.header('Referrer-Policy', 'no-referrer')
   })
   const cors = async (_request, reply) =>
-    reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send()
+    reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send()
   registerAppBackend(app, {db, runs, config, rootFor, manifest, cors})
   app.options('/:scope/:key/_data/:collection', cors)
   app.options('/preview/:key/:ticket/_data/:collection', cors)

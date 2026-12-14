@@ -71,7 +71,8 @@ export async function readProject(selected: File[]): Promise<ProjectUpload> {
   })).filter(entry => !exclude.test(entry.path))
   const roots = entries.filter(entry => /(^|\/)index\.html$/i.test(entry.path))
     .map(entry => entry.path.slice(0, -'index.html'.length))
-  const root = roots.find(prefix => roots.every(path => path.startsWith(prefix)))
+  const candidate = roots.find(prefix => roots.every(path => path.startsWith(prefix)))
+  const root = candidate?.replace(/(?:^|\/)(?:frontend|client)\/$/, match => match.startsWith('/') ? '/' : '')
   if (root === undefined) {
     throw new ImportError(roots.length ? '找到多个项目，请单独选择要导入的根目录。' : '没有找到 index.html，请选择包含入口文件的项目目录。')
   }
@@ -90,8 +91,9 @@ export async function readProject(selected: File[]): Promise<ProjectUpload> {
     const path = entry.path.slice(root.length).replace(/^index\.html$/i, 'index.html')
     const kind = projectFileKind(path)
     if (!kind) continue
-    const limit = kind === 'asset' ? maxAssetBytes : maxSourceBytes
+    const limit = kind === 'asset' ? maxAssetBytes : path.endsWith('package-lock.json') ? 1024*1024 : maxSourceBytes
     if (entry.size > limit) {
+      if (path.endsWith('package-lock.json')) throw new ImportError(path+' 超过 1 MB，请精简后重新导入。')
       throw new ImportError(path + ' 超过单个' + (kind === 'asset' ? '资源 4 MB' : '源文件 192 KB') + ' 的限制。')
     }
     size += entry.size
@@ -99,5 +101,5 @@ export async function readProject(selected: File[]): Promise<ProjectUpload> {
     files.push({path, content:encode(await entry.read())})
   }
   const title = (folder || first.name.replace(/\.(?:zip|html?)$/i, '')).trim().slice(0,80)
-  return {title, files, size, origin, skipped:entries.length-files.length, backend:files.some(item => item.path === 'backend/index.mjs')}
+  return {title, files, size, origin, skipped:entries.length-files.length, backend:files.some(item => /^(backend\/|server\/|server\.[cm]?js$)/.test(item.path))}
 }

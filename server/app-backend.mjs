@@ -1,3 +1,4 @@
+import {httpEntry} from './packages.mjs'
 import {createBackendRuntime} from './backend-runtime.mjs'
 import {failure} from './http.mjs'
 
@@ -76,6 +77,40 @@ export function registerAppBackend(app, {db, runs, config, rootFor, manifest, co
   const callModel = createModelGateway(db, config)
   let minute = -1
   const minuteCounts = new Map()
+  function limit(version) {
+    const now = Math.floor(Date.now() / 60_000)
+    if (minute !== now) {
+      minuteCounts.clear()
+      minute = now
+    }
+    const count = minuteCounts.get(version.project) ?? 0
+    if (count >= maxProjectCallsPerMinute) throw failure(429,'应用请求过于频繁，请稍后重试')
+    minuteCounts.set(version.project,count + 1)
+  }
+  for (const [scope,base] of [['apps','/apps/:key'],['preview','/preview/:key/:ticket']]) {
+    for (const suffix of ['/api','/api/*']) {
+      const url = base+suffix
+      app.options(url,cors)
+      app.route({method:['GET','POST','PUT','DELETE','PATCH'],url,bodyLimit:128*1024,async handler(request,reply) {
+        reply.header('Cache-Control','no-store')
+        const {key,ticket} = request.params
+        const version = rootFor(scope,key,ticket)
+        if (!version || (await manifest(runs,version)).backend) throw failure(404,'接口不存在')
+        const dir = runs.sourceDir(version.source)
+        const entry = await httpEntry(dir)
+        if (!entry) throw failure(404,'接口不存在')
+        limit(version)
+        const path = request.url.slice(request.url.indexOf('/api',scope === 'preview' ? 9 : 6))
+        const json = request.headers['content-type']?.startsWith('application/json')
+        const body = json ? JSON.stringify(request.body) : request.body
+        const http = {method:request.method,path,body,contentType:json ? 'application/json' : 'text/plain'}
+        const result = await runtime.http({dir,entry,http,signal:AbortSignal.timeout(30_000)})
+        if (!Number.isInteger(result?.status) || result.status < 200 || result.status > 599 || typeof result.body !== 'string')
+          throw failure(502,'接口响应无效')
+        return reply.code(result.status).type(result.json === true ? 'application/json' : 'text/plain; charset=utf-8').send(result.body)
+      }})
+    }
+  }
   const invoke = scope => async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const {key, ticket, action} = request.params
@@ -85,14 +120,7 @@ export function registerAppBackend(app, {db, runs, config, rootFor, manifest, co
     if (request.body == null || !Object.hasOwn(request.body, 'input')) {
       return reply.code(400).send({error: '请求缺少 input'})
     }
-    const now = Math.floor(Date.now() / 60_000)
-    if (minute !== now) {
-      minuteCounts.clear()
-      minute = now
-    }
-    const count = minuteCounts.get(version.project) ?? 0
-    if (count >= maxProjectCallsPerMinute) return reply.code(429).send({error: '应用请求过于频繁，请稍后重试'})
-    minuteCounts.set(version.project, count + 1)
+    limit(version)
 
     const controller = new AbortController()
     const abort = () => controller.abort()

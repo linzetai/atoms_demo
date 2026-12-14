@@ -1,6 +1,6 @@
 import {test, expect} from '@playwright/test'
-import {zipSync, strToU8} from 'fflate'
-import {mkdir, writeFile} from 'node:fs/promises'
+import {zipSync, unzipSync, strToU8} from 'fflate'
+import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 const preview = page => page.frameLocator('iframe[title="应用预览"]')
@@ -18,7 +18,7 @@ test('导入 ZIP 中的静态网站，运行脚本、查看代码并发布', asy
     'demo/package.json':strToU8('{"scripts":{"build":"exit 1"}}')
   })
   await page.getByLabel('ZIP 或 HTML 文件').setInputFiles({name:'网站.zip',mimeType:'application/zip',buffer:Buffer.from(files)})
-  await expect(page.getByText(/2 个文件 ·/)).toBeVisible()
+  await expect(page.getByText(/3 个文件 ·/)).toBeVisible()
   await expect(page.getByLabel('项目名称')).toHaveValue('网站')
   let releaseScript
   const delayed = new Promise(resolve => { releaseScript = resolve })
@@ -70,4 +70,33 @@ test('从文件夹导入 React 项目', async ({page}, testInfo) => {
   await page.getByLabel('项目文件夹').setInputFiles(root)
   await submit(page)
   await expect(preview(page).getByText('已导入页面')).toBeVisible()
+})
+
+test('外层目录中保留分离前端和 npm 清单，导出后回传成新草稿',async ({page})=>{
+  await page.goto('/')
+  await openImport(page)
+  const entries={
+    'demo/client/index.html':strToU8('<h1>首版客户端</h1>'),
+    'demo/client/package.json':strToU8('{"dependencies":{"react":"19.2.0"}}'),
+    'demo/.env':strToU8('hidden')
+  }
+  const file=buffer=>page.getByLabel('ZIP 或 HTML 文件').setInputFiles({name:'demo.zip',mimeType:'application/zip',buffer})
+  await file(Buffer.from(zipSync(entries)))
+  await submit(page)
+  await expect(preview(page).getByText('首版客户端')).toBeVisible()
+  const url=page.url()
+  await page.getByLabel('项目菜单').click()
+  const pending=page.waitForEvent('download')
+  await page.getByText('下载当前版本 ZIP').click()
+  const bundle=unzipSync(await readFile(await (await pending).path()))
+  expect(bundle['client/package.json']).toBeDefined()
+  expect(bundle['.env']).toBeUndefined()
+  bundle['client/index.html']=strToU8('<h1>外部修改版</h1>')
+  if(!await page.getByText('回传为新草稿',{exact:true}).isVisible()) await page.getByLabel('项目菜单').click()
+  await page.getByText('回传为新草稿',{exact:true}).click()
+  await file(Buffer.from(zipSync(bundle)))
+  await page.getByRole('button',{name:'上传为新版本'}).click()
+  await expect(preview(page).getByText('外部修改版')).toBeVisible()
+  await expect(page).toHaveURL(url)
+  await expect(page.locator('.editor-head .badge').first()).toHaveText('V2')
 })

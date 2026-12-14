@@ -43,9 +43,13 @@ npm run test:e2e
 
 ### 导入已有项目
 
-在首页或「项目」页选择「导入项目」，上传 ZIP、项目文件夹或单个 HTML。支持带 `index.html` 的静态网页、Vite + React 项目和 Forma 导出包。确认文件清单和项目名称后，在编辑器输入修改需求。导入本身免费，调用智能体沿用现有积分规则。历史中的 V1 保存导入的源码和资源，可查看差异、恢复、克隆或下载。
+在首页或「项目」页选择「导入项目」，上传 ZIP、项目文件夹或单个 HTML。支持静态网页、Vite 前端、Node.js API 和 Forma 导出包。确认文件清单和项目名称后，在编辑器输入修改需求。导入本身免费，调用智能体沿用现有积分规则。历史中的 V1 保存导入的源码和资源，可查看差异、恢复、克隆或下载。
 
-项目最多 200 个文件、合计 8 MB，单个 UTF-8 源文件上限 192 KB，图片和字体单个上限 4 MB。使用平台固定的 React、React DOM 和 Vite，导入时跳过隐藏文件、依赖目录、包清单和构建配置。构建缺少其他依赖时可从保留的源码让智能体修复。静态资源请使用项目内的相对路径。
+项目最多 200 个文件、合计 8 MB，单个 UTF-8 源文件上限 192 KB，图片和字体单个上限 4 MB。请将 index.html 放在项目根目录、frontend 或 client。静态资源请使用相对路径。导入跳过隐藏文件、依赖目录、构建产物和自定义构建配置。请自行移除源码中的私密数据。
+
+- 生产构建读取根目录、frontend、client、backend、server 的 package.json，在隔离容器安装 npm 公共依赖，优先使用与清单一致的 npm v2/v3 官方仓库锁文件（上限 1 MB）。不执行安装脚本，使用平台 Vite 构建。不支持私有包、本地包、需原生编译的依赖和自定义构建命令。开发用的 fixture 模式只使用本机预置的依赖。
+- 普通 Node.js 后端可放在 backend 或 server 子目录。支持 index、app、server 的 JS/MJS/CJS 入口或 scripts.start 中的 node 相对路径，也支持根目录 server.js。可启动 HTTP 服务或导出请求处理函数。fetch 和 XMLHttpRequest 到 /api 的 JSON 或文本请求自动指向该版本服务。每次调用在断网容器内独立执行，适合无状态接口。外部数据库、长连接、常驻进程和持久文件写入需要适配。
+- 在项目菜单或历史记录下载对应版本 ZIP，保留 forma-export.json，交给其他编辑器或 Agent 修改。回到原项目对应版本，选择「回传」上传完整目录或 ZIP。新版本成为草稿，发布前线上版本保持不变。若只想另建项目，请从首页导入。
 
 托管后端使用 `backend/index.mjs` 导出 `handlers`，并在 `app.json` 声明 `backend.actions`。前端通过 `window.atomsBackend.call(函数名, 参数)` 调用。后端函数在独立容器中运行，`backend.model` 为 `true` 时可通过 `context.model(messages)` 调用服务端模型。
 
