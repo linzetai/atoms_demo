@@ -62,6 +62,12 @@ export async function manifest(runs, version) {
 const bridge = `
 (() => {
   const meta = window.__atoms;
+  if (meta.waitForScripts) {
+    const loading = document.createElement('style');
+    loading.textContent = 'body { visibility: hidden !important } html::before { content: "正在加载应用…"; position: fixed; inset: 0; display: grid; place-items: center; font: 14px system-ui; color: #808080 }';
+    document.head.append(loading);
+    document.addEventListener('DOMContentLoaded', () => loading.remove(), {once:true});
+  }
   function data(action,collection,fields,id,key) {
     if (parent === window) return Promise.reject(new Error('请通过应用入口打开'));
     const channel = new MessageChannel();
@@ -237,9 +243,11 @@ export function createArtifacts(db, runs, config, preview) {
       if (privateNames.length && request.query.frame !== '1') {
         return reply.redirect(config.platformOrigin + '/app-view?' + new URLSearchParams({scope,key,ticket:ticket ?? ''}))
       }
-      const meta = JSON.stringify({base, privateNames, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
+      const waitForScripts = /<script\b(?![^>]*\b(?:async|type\s*=\s*["']?module)\b)[^>]*\bsrc\s*=/i.test(html)
+      const meta = JSON.stringify({base, privateNames, waitForScripts, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
-      return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html
+      if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, head => head + script)
+      return html.replace(/^(?:\s*<!doctype[^>]*>)?(?:\s*<html\b[^>]*>)?/i, start => start + '<head>' + script + '</head>')
     } catch (error) {
       if (error.code === 'ENOENT') return reply.code(404).send()
       throw error

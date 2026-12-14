@@ -20,7 +20,16 @@ test('导入 ZIP 中的静态网站，运行脚本、查看代码并发布', asy
   await page.getByLabel('ZIP 或 HTML 文件').setInputFiles({name:'网站.zip',mimeType:'application/zip',buffer:Buffer.from(files)})
   await expect(page.getByText(/2 个文件 ·/)).toBeVisible()
   await expect(page.getByLabel('项目名称')).toHaveValue('网站')
+  let releaseScript
+  const delayed = new Promise(resolve => { releaseScript = resolve })
+  await page.route('**/js/action.js', async route => {
+    await delayed
+    await route.continue()
+  }, {times:1})
   await submit(page)
+  await preview(page).getByText('开始').waitFor({state:'attached'})
+  await expect(preview(page).getByText('开始')).toBeHidden()
+  releaseScript()
   await preview(page).getByText('开始').click()
   await expect(preview(page).getByText('完成')).toBeVisible()
   await page.reload()
