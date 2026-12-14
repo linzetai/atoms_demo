@@ -1,8 +1,10 @@
+import {createEarnings} from './earnings.mjs'
 import {digest, secret} from './accounts.mjs'
 import {failure, input} from './http.mjs'
 
+const round=n=>Math.round(n*1e6)/1e6
 const allowances = {guest:8,free:20,pro:100}
-const costs = {plan:1,revise:1,build:3,race:6,app_ai:1}
+const costs = {plan:1,revise:1,build:3,race:6}
 const term = 30 * 86400_000
 
 export function issueCode(db) {
@@ -12,15 +14,17 @@ export function issueCode(db) {
 }
 
 export function createCredits(db) {
+  const earnings=createEarnings(db)
   function balance(wallet, registered) {
     const now = Date.now()
     const grant = registered && db.get('SELECT id,expires FROM redemption_codes WHERE account=? AND expires>?',wallet,now)
     const used = db.get(`SELECT COALESCE(sum(free),0) AS free, COALESCE(sum(CASE WHEN grant_id=? THEN pro ELSE 0 END),0) AS pro,
       COALESCE(sum(CASE WHEN state='reserved' THEN free+pro ELSE 0 END),0) AS reserved FROM credit_uses
       WHERE wallet=? AND state IN ('reserved','charged')`,grant?.id ?? null,wallet)
-    const free = Math.max(0,(registered ? allowances.free : allowances.guest) - used.free)
+    const development=registered?earnings.development(wallet):{spent:0,remaining:0}
+    const free = Math.max(0,(registered ? allowances.free : allowances.guest) - used.free + development.spent)
     const pro = grant ? Math.max(0,allowances.pro - used.pro) : 0
-    return {plan:grant ? 'pro' : registered ? 'free' : 'guest', available:free + pro, free, pro, reserved:used.reserved,
+    return {plan:grant ? 'pro' : registered ? 'free' : 'guest', available:round(free + pro + development.remaining), development:development.remaining, free:round(free), pro:round(pro), reserved:round(used.reserved),
       expires:grant?.expires ?? null, grant:grant?.id ?? null}
   }
   const payer = (request, project) => {
@@ -32,24 +36,59 @@ export function createCredits(db) {
     return {wallet,registered:true,workspace:db.get('SELECT id FROM workspaces WHERE owner=? AND personal=1',wallet).id}
   }
   function accountBalance(request) {
-    return balance(request.account.id,true).available
+    const {free,pro}=balance(request.account.id,true)
+    return round(free+pro)
   }
   function summary(request, project) {
     const {wallet,registered} = payer(request,project)
     const {grant: _grant, ...visible} = balance(wallet,registered)
     return {...visible, costs, allowances}
   }
-  function reserve(request, project, action, id, run = id) {
+  function reserve(request, project, action, id, run = id, appPrice) {
     const {wallet,registered,workspace} = action === 'app_ai' ? personal(request) : payer(request,project)
     const current = balance(wallet,registered)
-    const price = costs[action]
+    const price = ['app_ai','sdk_model'].includes(action) ? appPrice : costs[action]
+    if(action==='sdk_model' ? !Number.isFinite(price)||price<=0 : !Number.isSafeInteger(price)||price<1||price>100)throw failure(400,'操作单价无效')
+    if(action==='app_ai')current.available=round(current.available-current.development)
     if (current.available < price) throw failure(402,`本次需要 ${price} 积分，当前可用 ${current.available} 分。请在设置中查看套餐或兑换。`)
-    const pro = Math.min(price,current.pro)
+    const development = action==='app_ai'?0:Math.min(price,current.development)
+    const pro = Math.min(price-development,current.pro)
     db.run(`INSERT INTO credit_uses(id,run,wallet,workspace,project,actor,kind,free,pro,grant_id,state,created)
-      VALUES(?,?,?,?,?,?,?,?,?,?,'reserved',?)`,id,run,wallet,workspace,project.id,request.owner,action,price-pro,pro,current.grant,Date.now())
+      VALUES(?,?,?,?,?,?,?,?,?,?,'reserved',?)`,id,run,wallet,workspace,project.id,request.owner,action,round(price-pro),round(pro),current.grant,Date.now())
+    if(development)db.run('INSERT INTO development_debits VALUES(?,?)',id,development)
+  }
+  function settleApplication(id,success,live,operation,share){
+    db.tx(()=>{
+      settleModel(id,success)
+      const changed=settle(id,success)
+      if(changed&&success&&live)earnings.allocate(id,operation,share)
+    })
+  }
+  function reserveModel(project,id,limit,maximum,since) {
+    return db.tx(()=>{
+      const p=db.get('SELECT p.id,p.workspace,w.owner FROM projects p JOIN workspaces w ON w.id=p.workspace WHERE p.id=?',project)
+      if(!p)throw failure(402,'请先为应用绑定开发者账户')
+      const spent=db.get("SELECT coalesce(sum(free+pro),0) AS n FROM credit_uses WHERE project=? AND kind='sdk_model' AND state IN ('reserved','charged') AND created>=?",project,since).n
+      if(round(spent+maximum)>limit)throw failure(429,'应用今日剩余模型预算不足')
+      if(balance(p.owner,true).available<maximum)throw failure(402,'应用开发者可用积分不足')
+      reserve({owner:p.owner},p,'sdk_model','model-'+id,null,maximum)
+    })
+  }
+  function settleModel(token,success){
+    const id='model-'+token
+    const reserved=db.get("SELECT free,pro FROM credit_uses WHERE id=? AND state='reserved'",id)
+    if(!reserved)return
+    const usage=db.get('SELECT micros FROM app_model_usage WHERE id=?',token)
+    if(!success||!usage?.micros)return settle(id,false)
+    const amount=Math.min(round(reserved.free+reserved.pro),usage.micros/1e6)
+    const development=Math.min(amount,db.get('SELECT amount FROM development_debits WHERE charge=?',id)?.amount??0)
+    const pro=round(Math.min(amount-development,reserved.pro))
+    if(development)db.run('UPDATE development_debits SET amount=? WHERE charge=?',development,id)
+    db.run('UPDATE credit_uses SET free=?,pro=? WHERE id=?',round(amount-pro),pro,id)
+    settle(id,true)
   }
   function settle(id, success) {
-    db.run("UPDATE credit_uses SET state=?,settled=? WHERE id=? AND state='reserved'",success ? 'charged' : 'released',Date.now(),id)
+    return db.run("UPDATE credit_uses SET state=?,settled=? WHERE id=? AND state='reserved'",success ? 'charged' : 'released',Date.now(),id).changes
   }
   function mutation(request) {
     const key = request.headers['idempotency-key']
@@ -76,6 +115,7 @@ export function createCredits(db) {
     })
   }
   function register(app, requireAccount) {
+    earnings.register(app,requireAccount,once)
     app.get('/api/credits',async request => summary(request))
     app.post('/api/credits/redeem',async request => {
       const account = requireAccount(request)
@@ -119,5 +159,5 @@ export function createCredits(db) {
         ORDER BY u.created DESC LIMIT 200`,account.id,workspace ?? null,workspace ?? null,project ?? null,project ?? null,actor ?? null,actor ?? null)
     })
   }
-  return {summary,reserve,settle,once,replay,register,accountBalance,appCost:costs.app_ai}
+  return {summary,reserve,settle,reserveModel,settleApplication,once,replay,register,accountBalance}
 }

@@ -1,3 +1,4 @@
+import {sdkFiles} from './sdk.mjs'
 import {existsSync} from 'node:fs'
 import {modulesDir} from './packages.mjs'
 import {cp, readFile, rm} from 'node:fs/promises'
@@ -90,8 +91,9 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
     const files = await listFiles(dir)
     const entries = await Promise.all(files.filter(file => file !== 'Dockerfile').map(async file =>
       [file, await readFile(join(dir, file))]))
+    if (!files.some(name=>name==='forma-sdk' || name.startsWith('forma-sdk/'))) entries.push(...sdkFiles)
     entries.push(['forma-export.json',Buffer.from(JSON.stringify({project:p.id, version:v.id, title:p.title}, null, 2))])
-    if (!files.includes('README.md')) entries.push(['README.md', Buffer.from('# Exported app\n\nOpen package.json at the root or in frontend/client and backend/server. Use Node.js 22 and npm install in each package. Check the scripts for local commands. Keep forma-export.json to upload your edited ZIP from the original project history.\n\nForma hosts the frontend and the backend functions declared in app.json. The backend entry is backend/index.mjs and the frontend calls window.atomsBackend.call. Forma also provides the window.atomsData API for data collections. Deploying outside Forma requires a runtime that implements these interfaces.\n')])
+    if (!files.includes('README.md')) entries.push(['README.md', Buffer.from('# Exported app\n\nOpen package.json at the root or in frontend/client and backend/server. Use Node.js 22 and npm install in each package. Check the scripts for local commands. Keep forma-export.json to upload your edited ZIP from the original project history.\n\nForma hosts the frontend and the backend functions declared in app.json. The backend entry is backend/index.mjs and the frontend calls window.Forma.functions.call. Forma also provides the window.Forma.data API for data collections. Deploying outside Forma requires a runtime that implements these interfaces.\n')])
     return reply.type('application/zip').header('Content-Disposition', 'attachment; filename="forma-'+v.id+'.zip"')
       .send(Buffer.from(zipSync(Object.fromEntries(entries))))
   })

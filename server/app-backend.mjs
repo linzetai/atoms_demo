@@ -1,4 +1,6 @@
+import {measure} from './model-catalog.mjs'
 import {httpEntry} from './packages.mjs'
+import {randomUUID} from 'node:crypto'
 import {createBackendRuntime} from './backend-runtime.mjs'
 import {failure} from './http.mjs'
 
@@ -31,12 +33,13 @@ export function createModelGateway(db, config) {
       db.run('INSERT INTO app_model_daily (day, scope, used) VALUES (?, ?, 1) ON CONFLICT(day, scope) DO UPDATE SET used=used+1', day, scope)
     }
   })
-  return async (project, input, signal) => {
+  return async (project, input, signal, usage) => {
     const messages = readMessages(input)
-    if (!config.apiKey) throw failure(503, '服务端模型暂未配置')
+    const plan=usage?.plan??config.catalog?.resolve(project)??{...config,model:config.modelId}
+    if (!plan.apiKey) throw failure(503, '服务端模型暂未配置')
     let url
     try {
-      url = new URL(config.baseUrl ?? 'https://api.deepseek.com')
+      url = new URL(plan.baseUrl ?? 'https://api.deepseek.com')
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error()
       url.pathname = url.pathname.replace(/\/+$/, '') + '/chat/completions'
     } catch {
@@ -44,7 +47,7 @@ export function createModelGateway(db, config) {
     }
     signal?.throwIfAborted()
     charge(project)
-    const body = {model: config.modelId ?? 'deepseek-v4-pro', messages, max_tokens: 700, stream: false}
+    const body = {model: plan.model ?? 'deepseek-v4-pro', messages, max_tokens: 700, stream: false}
     if (url.hostname === 'api.deepseek.com') body.thinking = {type: 'disabled'}
     const deadline = AbortSignal.timeout(22_000)
     const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
@@ -53,7 +56,7 @@ export function createModelGateway(db, config) {
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: {'content-type': 'application/json', authorization: 'Bearer ' + config.apiKey},
+        headers: {'content-type': 'application/json', authorization: 'Bearer ' + plan.apiKey},
         body: JSON.stringify(body),
         redirect: 'error',
         signal: requestSignal
@@ -67,6 +70,13 @@ export function createModelGateway(db, config) {
     const text = result?.choices?.[0]?.message?.content
     if (!response.ok || typeof text !== 'string' || !text.trim() || text.length > 10_000) {
       throw failure(502, '模型未返回有效解读，请重试')
+    }
+    if (usage && plan.rates) {
+      const bill=measure(result.usage??{},plan.rates)
+      db.run('INSERT INTO app_model_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        usage.id,project,usage.version,usage.environment,usage.operation,body.model,
+        bill?.prompt??null,bill?.completion??null,bill?.total??null,bill?.micros??null,Date.now(),
+        plan.revision,plan.provider,bill?.counts.read??null,bill?.counts.write??null,JSON.stringify(plan.rates))
     }
     return text.trim()
   }
@@ -131,7 +141,12 @@ export function registerAppBackend(app, {db, runs, config, rootFor, manifest, co
         dir: runs.sourceDir(version.source),
         action,
         input: request.body.input,
-        model: spec.model ? (messages, signal) => callModel(version.project, messages, signal) : undefined,
+        model: spec.model && !spec.metered?.length ? (messages, signal) => {
+          const plan=config.catalog?.resolve(version.project)
+          if(plan?.enabled)throw failure(403,'请通过 Forma 调用')
+          return callModel(version.project, messages, signal,{plan,
+          id:randomUUID(),version:version.id,environment:scope==='apps'?'live':'preview',operation:action
+        })} : undefined,
         signal: controller.signal
       })
       return {result}

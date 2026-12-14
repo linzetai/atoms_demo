@@ -56,12 +56,12 @@ export function useDataBridge(frame:React.RefObject<HTMLIFrameElement|null>, sco
         if (action === 'login') {
           port.postMessage({result:await login()})
         } else if (action === 'status') {
-          port.postMessage({result:await api(url,{action,...target})})
+          port.postMessage({result:await api(url,{action,operation:collection,...target})})
         } else if (action === 'invoke') {
           const params = {operation:collection,input:fields,...target}
           const {token,cost} = await api<{token:string;cost:number}>(url,{...params,action:'quote'})
           if (frame.current?.contentWindow !== event.source) throw new Error('应用已关闭')
-          if (cost && !window.confirm('Forma · 本次 AI 解读将从你的个人账户扣除 '+cost+' 积分，确认继续吗？')) {
+          if (cost && !window.confirm('Forma · 本次 AI 调用将从你的个人账户扣除 '+cost+' 积分，确认继续吗？')) {
             throw new Error('已取消，未扣积分')
           }
           const {result} = await api<{result:unknown}>(url,{...params,action:'invoke',token})

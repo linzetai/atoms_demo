@@ -1,3 +1,4 @@
+import {dayStart} from './model-catalog.mjs'
 import {randomUUID} from 'node:crypto'
 import {digest} from './accounts.mjs'
 import {failure} from './http.mjs'
@@ -7,7 +8,6 @@ import {createModelGateway} from './app-backend.mjs'
 import {createBackendRuntime} from './backend-runtime.mjs'
 
 const dayFor = now => Math.floor((now+8*3600000)/86400000)
-const guestAllowance = 1
 
 export function registerAppAccount(app,{db,runs,preview,config,credits,override}) {
   const runtime = override?.appRuntime ?? createBackendRuntime({image:config.image})
@@ -16,7 +16,7 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
   db.run('CREATE TABLE IF NOT EXISTS app_free_uses (id TEXT PRIMARY KEY,day INTEGER,project TEXT,visitor TEXT,state TEXT,created INTEGER)')
   db.run('CREATE INDEX IF NOT EXISTS app_free_scope ON app_free_uses(project,day,visitor)')
   // A restart interrupts workers. Never bill abandoned reservations.
-  db.run("UPDATE credit_uses SET state='released',settled=? WHERE kind='app_ai' AND state='reserved'",Date.now())
+  db.run("UPDATE credit_uses SET state='released',settled=? WHERE kind IN ('app_ai','sdk_model') AND state='reserved'",Date.now())
   db.run("DELETE FROM app_free_uses WHERE state='reserved'")
   app.post('/api/app-account/:scope/:key',async (request,reply) => {
     const version = appVersion(request,db,runs,preview)
@@ -27,13 +27,18 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
     const visitor = digest(request.guest)
     const now = Date.now()
     const day = dayFor(now)
+    const guestAllowance=backend?.guestDaily??0
     const remaining = () => Math.max(0,guestAllowance-db.get(
       'SELECT count(*) AS n FROM app_free_uses WHERE project=? AND day=? AND visitor=?',version.project,day,visitor).n)
-    const status = {loggedIn,display:request.account?.display ?? '',cost:credits.appCost,
+    const prices=backend?.prices??{}
+    const selected=operation??backend?.metered?.[0]
+    const cost=Object.hasOwn(prices,selected)?prices[selected]:0
+    const status = {loggedIn,display:request.account?.display ?? '',cost,prices,guestDaily:guestAllowance,
       freeRemaining:loggedIn ? 0 : remaining(),available:loggedIn ? credits.accountBalance(request) : 0}
     if (action === 'status') return status
     if (!backend?.metered?.includes(operation)) throw failure(400,'应用未声明此计费操作')
-    const binding = digest(JSON.stringify([request.owner,request.session,version.id,operation,input,day,status.cost]))
+    const plan=config.catalog.resolve(version.project)
+    const binding = digest(JSON.stringify([request.owner,request.session,version.id,operation,input,day,status.cost,backend.updated,plan.revision]))
     if (action === 'quote') {
       if (!loggedIn && !remaining()) throw failure(401,'今天的免费次数已用完，请登录 Forma 继续')
       if (loggedIn && status.available < status.cost) throw failure(402,'Forma 个人积分不足')
@@ -48,7 +53,7 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
       throw failure(409,'确认已过期或已使用，请重新发起')
     quotes.delete(token)
     db.tx(()=>{
-      if (loggedIn) return credits.reserve(request,{id:version.project},'app_ai',token,null)
+      if (loggedIn) return cost&&credits.reserve(request,{id:version.project},'app_ai',token,null,cost)
       if (!remaining()) throw failure(429,'今日免费次数已用完')
       db.run('DELETE FROM app_free_uses WHERE day<?',day-1)
       db.run("INSERT INTO app_free_uses VALUES(?,?,?,?,'reserved',?)",token,day,version.project,visitor,now)
@@ -56,12 +61,20 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
     const controller = new AbortController()
     const abort = () => controller.abort()
     reply.raw.once('close',abort)
+    let modelError
     let answered = false
     let success = false
     try {
       const result = await runtime.run({dir:runs.sourceDir(version.source),action:operation,input,signal:controller.signal,
         async model(messages,signal) {
-          const text = await model(version.project,messages,signal)
+          if(plan.enabled){
+            const maximum=Math.ceil((Buffer.byteLength(JSON.stringify(messages))+256)*Math.max(plan.rates.input,plan.rates.read,plan.rates.write)+700*plan.rates.output)/1e6
+            try{credits.reserveModel(version.project,token,plan.limit,maximum,dayStart())}
+            catch(error){modelError=error;throw error}
+          }
+          const text = await model(version.project,messages,signal,{plan,
+            id:token,version:version.id,operation,environment:request.params.scope==='apps'?'live':'preview'
+          })
           answered = !!text?.trim()
           return text
         }})
@@ -70,13 +83,14 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
       success = true
       return {result}
     } catch (error) {
+      if(modelError)throw modelError
       if ([400,404,429].includes(error.statusCode)) throw error
       throw failure(424,'AI 解读暂时不可用，未扣积分或免费次数，请重试')
     } finally {
       reply.raw.off('close',abort)
-      if (loggedIn) credits.settle(token,success)
-      else if (success) db.run("UPDATE app_free_uses SET state='charged' WHERE id=?",token)
-      else db.run('DELETE FROM app_free_uses WHERE id=?',token)
+      credits.settleApplication(token,success,request.params.scope==='apps',operation,plan.share)
+      if (!loggedIn && success) db.run("UPDATE app_free_uses SET state='charged' WHERE id=?",token)
+      else if(!loggedIn)db.run('DELETE FROM app_free_uses WHERE id=?',token)
     }
   })
 }

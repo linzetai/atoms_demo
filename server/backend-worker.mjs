@@ -101,7 +101,7 @@ try {
           typeof handlers[action] !== 'function') {
         write({ type: 'result', ok: false, error: 'action' });
       } else {
-        const result = await handlers[action](request.input, { model });
+        const result = await handlers[action](request.input, { model, forma: {model: {chat:model}} });
         const encoded = JSON.stringify(result);
         if (encoded === undefined || Buffer.byteLength(encoded) > MAX_LINE) {
           write({ type: 'result', ok: false, error: 'result' });

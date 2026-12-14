@@ -54,7 +54,7 @@ export async function manifest(runs, version) {
       return schema.length && schema.length <= 16 ? [[name, Object.fromEntries(schema)]] : []
     }))
     let backend = null
-    try { backend = parseBackendSpec(raw) } catch { /* Preserve frontend preview for older manifests. */ }
+    try { backend = parseBackendSpec(raw); if (runs.appPricing) backend = runs.appPricing(version.project,backend) } catch { /* Preserve frontend preview for older manifests. */ }
     return {routes, collections, privateCollections, accountNames, backend, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
   } catch {
     return {routes: [], collections: {}, privateCollections:{}}
@@ -103,7 +103,7 @@ const bridge = `
   }
   if (meta.account) {
     window.atomsAccount = Object.freeze({
-      status:()=>data('status'),
+      status:operation=>data('status',operation),
       async login(){
         const result = await data('login');
         dispatchEvent(new Event('forma:account'));
@@ -144,6 +144,13 @@ const bridge = `
       }
     });
   }
+  window.Forma = Object.freeze({
+    version:1, data:window.atomsData, functions:window.atomsBackend ?? {call:()=>Promise.reject(new Error('请先声明后端函数'))},
+    account:window.atomsAccount ?? {
+      status:()=>Promise.reject(new Error('请在 app.json 声明 account 集合或计费函数')),
+      login:()=>Promise.reject(new Error('应用未接入 Forma 账户'))
+    }
+  });
   if (!meta.preview || parent === window) return;
   const send = (type, data) => parent.postMessage({type, ...data}, meta.platform);
   let selecting = false;

@@ -12,6 +12,7 @@ import {registerProjectImport} from './project-import.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
+import {registerSDK,setupSDK} from './sdk.mjs'
 import {registerAppAccount} from './app-account.mjs'
 import {registerPrivateData} from './private-data.mjs'
 import {createPreviewAccess} from './preview.mjs'
@@ -36,6 +37,7 @@ export async function createPlatform(config, override, plugins = []) {
   const preview = createPreviewAccess(db)
   const credits = createCredits(db)
   const runs = createRuns(db, config, override, credits)
+  config.catalog = setupSDK(db,runs,config)
   config.examples = catalog
   for (const example of catalog) {
     const exampleSrc = runs.sourceDir(example.source)
@@ -71,6 +73,7 @@ export async function createPlatform(config, override, plugins = []) {
     if (row.archived && required !== 'viewer' && !request.url.endsWith('/restore-project')) throw failure(409, '请先恢复归档项目')
     return {...row, role}
   }
+  registerSDK(app,{db,runs,project,config,credits})
   registerAssets(app,db,project)
   const getVersion = (p, key) => {
     const v = runs.version(key)
@@ -177,7 +180,7 @@ export async function createPlatform(config, override, plugins = []) {
     projects: request.workspace
       ? db.all(projectList + ' WHERE workspace=? ORDER BY created DESC', request.owner, request.workspace.id)
       : db.all(projectList + ' WHERE workspace IS NULL AND owner=? ORDER BY created DESC', request.owner, request.guest),
-    account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal,description:request.workspace.description,avatar:request.workspace.avatar}, claimable: guestCount(request.guest),
+    sdkAdmin:config.catalog.isAdmin(request),account: request.account, workspace: request.workspace && {id:request.workspace.id,name:request.workspace.name,role:request.workspace.role,personal:request.workspace.personal,description:request.workspace.description,avatar:request.workspace.avatar}, claimable: guestCount(request.guest),
     credits:credits.summary(request),
     accountCredits:request.account && request.workspace?.owner!==request.account.id ? credits.summary({workspace:{owner:request.account.id}}) : undefined,
     mode: config.fixture ? 'fixture' : config.apiKey ? 'live' : 'browse',

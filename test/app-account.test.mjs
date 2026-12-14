@@ -9,7 +9,7 @@ import {registerPublishing} from '../server/publishing.mjs'
 test('AI 仅结算成功调用，访客额度、个人积分与云端记录相互隔离',async t=>{
   const root = await mkdtemp(join(tmpdir(),'forma-account-app-'))
   const origin = 'http://localhost:3400'
-  const {app,artifact} = await createPlatform({root,fixture:true,platformOrigin:origin,artifactOrigin:'http://localhost:3401'},{
+  const {app,artifact,db} = await createPlatform({root,fixture:true,platformOrigin:origin,artifactOrigin:'http://localhost:3401'},{
     async build(dir,out){await mkdir(out,{recursive:true});await writeFile(join(out,'index.html'),'<head></head>')},
     appRuntime:{async run({input,model}){
       if (input.fail) throw new Error('test')
@@ -19,6 +19,9 @@ test('AI 仅结算成功调用，访客额度、个人积分与云端记录相�
     appModel:async()=> 'ok'
   },[registerPublishing])
   t.after(async()=>{await app.close();await artifact.close();await rm(root,{recursive:true,force:true})})
+  db.run('INSERT INTO model_catalog(actor,created,document) VALUES(?,?,?)','fixture',Date.now(),
+    JSON.stringify({enabled:false,share:0,conversion:0,markup:0,guestDaily:1,legacyPrice:1,defaultId:'mock',
+      models:[{id:'mock',model:'mock',provider:'primary',enabled:true,input:0,output:0,read:0,write:0}]}))
   const guest = (await app.inject('/api/home')).headers['set-cookie'].split(';')[0]
   const post=(url,payload,cookie=guest)=>app.inject({method:'POST',url:'/api/'+url,payload,headers:{origin,cookie}})
   const files=Object.entries({
