@@ -1,3 +1,4 @@
+import {ModelAdmin} from './model-admin'
 import {applyTheme} from './theme'
 import {useEffect,useState, type FormEvent} from 'react'
 import {ChartNoAxesColumn,ChevronLeft,CircleUserRound,Cloud,CreditCard,Database,Gem,Heart,Plug,SlidersHorizontal,Users} from 'lucide-react'
@@ -53,6 +54,7 @@ export function Settings({home}: {home?: Home}) {
     members:['成员','邀请他人加入工作区，协作处理项目。'],
     connectors:['连接器','选择要连接的连接器提供方'],
     cloud:['云与AI','管理你的账户余额、充值和工作区使用量'],
+    models:['模型与计费','管理平台供应商、模型目录、费率和开发者分成'],
     credits:['构建积分','管理用于构建和修改应用的积分。'],
     redeem:['兑换','使用兑换码领取套餐权益'],
     billing:['账单','管理订阅套餐和账单'],
@@ -67,11 +69,12 @@ export function Settings({home}: {home?: Home}) {
     {!recovery && home && <nav className="settings-tabs" aria-label="设置导航">
       {account && <><small>工作区</small>{link('workspace','工作区设置',SlidersHorizontal)}{link('members','成员',Users)}
         {link('connectors','连接器',Plug)}</>}
+      {home.sdkAdmin&&<><small>平台管理</small>{link('models','模型与计费',SlidersHorizontal)}</>}
       <small>账户</small>{link('account',account?'你的账户':'账户',CircleUserRound)}
       {account && link('preferences','偏好设置',Heart)}
       <div className="usage-label"><ChartNoAxesColumn/>用量</div>
       {link('credits','构建积分',Gem)}{account && <>{link('cloud','云与AI',Cloud)}{link('billing','账单',CreditCard)}{link('storage','磁盘空间',Database)}</>}
-    </nav>}</aside><div className="settings-content"><div className={'settings-inner'+(['members','connectors','cloud','credits','billing','storage'].includes(section)?' settings-wide':'')}>
+    </nav>}</aside><div className="settings-content"><div className={'settings-inner'+(['models','members','connectors','cloud','credits','billing','storage'].includes(section)?' settings-wide':'')}>
     {account && !recovery && <header className="settings-heading"><h2>{title[0]}</h2><p>{title[1]}</p></header>}
     {recovery ? <section className="settings-panel">
       <h2>保存恢复码</h2>
@@ -82,6 +85,7 @@ export function Settings({home}: {home?: Home}) {
       : account && (section === 'workspace' || section === 'members' || section.startsWith('invite=')) ?
         <WorkspaceSettings key={section} account={account} membersOnly={section==='members'} workspace={home!.workspace!} invite={section.startsWith('invite=') ? section.slice(7) : undefined}/>
       : account && section==='storage' ? <StorageDetails/>
+      : home?.sdkAdmin&&section==='models'?<ModelAdmin/>
       : account && section==='billing' && home ? <Billing credits={home.accountCredits ?? home.credits}/>
       : account && section==='connectors' ? <Connectors/>
       : account && section==='cloud' ? <CloudSettings/>

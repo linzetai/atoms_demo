@@ -1,0 +1,29 @@
+.sdk-panel,.developer-wallet{line-height:1.6;overflow-wrap:anywhere}
+.sdk-panel h3{font-size:16px;margin:22px 0 8px}
+.sdk-panel header,.sdk-panel form,.developer-wallet form{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sdk-panel form,.sdk-panel article,.developer-wallet article{padding:14px 0;border-bottom:1px solid var(--line)}
+.sdk-panel p,.developer-wallet p{font-size:13px;color:var(--muted)}
+.sdk-panel small,.developer-wallet small{display:block;color:var(--muted);margin-top:4px}
+.sdk-panel input,.developer-wallet input[type=number]{max-width:102px;font:inherit;color:var(--ink);background:var(--canvas);border:1px solid var(--line);padding:6px 9px;border-radius:8px}
+.sdk-panel a{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.sdk-panel [role=status]{padding:12px;background:var(--canvas)}
+.developer-wallet form{justify-content:flex-start}
+.developer-wallet summary{cursor:pointer}
+.revenue-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:10px}
+.revenue-grid span{display:grid;gap:6px;color:var(--muted);font-size:13px}
+.revenue-grid strong{font-size:22px;color:var(--ink);font-weight:550;font-variant-numeric:tabular-nums}
+
+.sdk-panel fieldset{border:none;padding:0;min-width:0;width:100%;margin:0}
+.sdk-panel details{margin:16px 0;padding:12px;background:var(--canvas);border-radius:10px}
+.sdk-panel summary{cursor:pointer;font-weight:550}
+.sdk-panel .catalog-edit{display:block}
+.sdk-panel label{font-size:14px}
+.sdk-panel .sdk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px;margin:14px 0}
+.sdk-panel .sdk-grid label,.model-admin form:not(.catalog-edit) label{display:grid;gap:4px;min-width:0}
+.sdk-panel .sdk-grid input,.sdk-panel select,.model-admin form:not(.catalog-edit) input{display:block;max-width:none;width:100%;min-width:0;box-sizing:border-box;padding:9px;border-radius:8px;color:var(--ink);border:1px solid var(--line);background:var(--paper)}
+.sdk-panel input[type=checkbox],.sdk-panel input[type=radio]{accent-color:var(--ink);width:auto}
+.sdk-panel .sdk-grid label:has(select){grid-column:span 1}
+.sdk-panel article{margin-bottom:12px}
+.sdk-panel .primary{margin:6px 0}
+.sdk-panel small{font-size:12px}
+.sdk-panel [role=status]{position:sticky;bottom:0;border:1px solid var(--line);border-radius:10px}

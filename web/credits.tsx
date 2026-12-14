@@ -1,10 +1,11 @@
 import {useEffect, useState} from 'react'
 import {api,type Credits} from './api'
+import {EarningsPanel} from './earnings'
 import {CreditReport} from './credit-report'
 
 const state = {reserved:'预留',charged:'已扣除',released:'已释放'}
 const names = {guest:'访客试用',free:'Free',pro:'Pro'}
-const actions:Record<string,string> = {build:'构建',plan:'规划',revise:'修订',app_ai:'应用 AI 解读'}
+const actions:Record<string,string> = {build:'构建',plan:'规划',revise:'修订',app_ai:'应用 AI 调用',sdk_model:'开发者模型成本',race:'赛马'}
 
 type Usage = {id:string;run:string|null;workspace:string|null;actor:string;project:string;
   workspace_name:string|null;project_name:string;actor_name:string;kind:string;state:keyof typeof state;amount:number;created:number}
@@ -27,7 +28,7 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
     {label:'成员',value:actor,set:setActor,options:new Map(usage.map(u => [u.actor,u.actor_name]))}
   ]
   return <>
-    {account && !redeem && <CreditReport/>}
+    {account && !redeem && <><CreditReport/><EarningsPanel/></>}
     {(!account || redeem) && <section className="settings-panel">
       <h2>{redeem ? '兑换' : '套餐与积分'}</h2>
       <p><strong>{names[credits.plan]}</strong> · 可用 {credits.available} 分{credits.reserved > 0 && ` · 预留 ${credits.reserved} 分`}</p>
