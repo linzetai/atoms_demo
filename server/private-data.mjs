@@ -2,20 +2,30 @@ import {failure} from './http.mjs'
 import {digest} from './accounts.mjs'
 import {manifest} from './artifacts.mjs'
 
+export function appVersion(request,db,runs,preview) {
+  const {scope,key} = request.params
+  const live = scope === 'apps'
+  const version = live
+    ? runs.version(db.get('SELECT published FROM projects WHERE slug=?',key)?.published ?? '')
+    : scope === 'preview' && runs.version(key)
+  if (!version || !live && !preview.check(version,request.body?.ticket)) throw failure(404,'应用不存在')
+  if (request.body?.version && request.body.version !== version.id) throw failure(409,'应用已更新，请刷新页面')
+  return version
+}
+
 export function registerPrivateData(app,db,runs,preview) {
   app.post('/api/app-data/:scope/:key',async request => {
-    const {scope,key} = request.params
     const body = request.body ?? {}
-    const live = scope === 'apps'
-    const version = live
-      ? runs.version(db.get('SELECT published FROM projects WHERE slug=?',key)?.published ?? '')
-      : scope === 'preview' && runs.version(key)
-    if (!version || !live && !preview.check(version,body.ticket)) throw failure(404,'应用不存在')
-    const {privateCollections} = await manifest(runs,version)
+    const live = request.params.scope === 'apps'
+    const version = appVersion(request,db,runs,preview)
+    const {privateCollections,accountNames} = await manifest(runs,version)
     const {collection,action,id,fields} = body
     if (typeof collection !== 'string' || !Object.hasOwn(privateCollections,collection)) throw failure(404,'集合不存在')
     const schema = privateCollections[collection]
-    const scopeKeys = [version.project,live ? 'live' : 'preview',collection,digest(request.guest)]
+    const account = accountNames?.includes(collection)
+    if (account && !request.account) throw failure(401,'请使用 Forma 账号登录后再同步记录')
+    const visitor = account ? 'account/'+request.account.id : request.guest
+    const scopeKeys = [version.project,live ? 'live' : 'preview',collection,digest(visitor)]
     const where = 'project=? AND environment=? AND collection=? AND visitor=?'
     if (action === 'list') {
       return db.all('SELECT id,value FROM visitor_records WHERE '+where+' ORDER BY id',...scopeKeys)
@@ -29,7 +39,7 @@ export function registerPrivateData(app,db,runs,preview) {
       }
       if (!['create','update'].includes(action) || !fields || Array.isArray(fields) || typeof fields !== 'object' ||
         !Object.keys(fields).length || Object.entries(fields).some(([name,value]) =>
-          !Object.hasOwn(schema,name) || typeof value !== schema[name] || (typeof value === 'number' && !Number.isFinite(value)) || String(value).length > 500)) throw failure(400,'字段无效')
+          !Object.hasOwn(schema,name) || typeof value !== schema[name] || (typeof value === 'number' && !Number.isFinite(value)) || String(value).length > (account ? 6000 : 500))) throw failure(400,'字段无效')
       if (action === 'update') {
         const row = db.get('SELECT value FROM visitor_records WHERE '+where+' AND id=?',...scopeKeys,id)
         if (!row) throw failure(404,'记录不存在')

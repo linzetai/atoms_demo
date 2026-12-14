@@ -2,7 +2,7 @@ import {digest, secret} from './accounts.mjs'
 import {failure, input} from './http.mjs'
 
 const allowances = {guest:8,free:20,pro:100}
-const costs = {plan:1,revise:1,build:3,race:6}
+const costs = {plan:1,revise:1,build:3,race:6,app_ai:1}
 const term = 30 * 86400_000
 
 export function issueCode(db) {
@@ -27,13 +27,20 @@ export function createCredits(db) {
     const workspace = project ? project.workspace && db.get('SELECT id,owner FROM workspaces WHERE id=?',project.workspace) : request.workspace
     return {wallet:workspace?.owner ?? request.owner, registered:!!workspace, workspace:workspace?.id ?? null}
   }
+  function personal(request) {
+    const wallet = request.account.id
+    return {wallet,registered:true,workspace:db.get('SELECT id FROM workspaces WHERE owner=? AND personal=1',wallet).id}
+  }
+  function accountBalance(request) {
+    return balance(request.account.id,true).available
+  }
   function summary(request, project) {
     const {wallet,registered} = payer(request,project)
     const {grant: _grant, ...visible} = balance(wallet,registered)
     return {...visible, costs, allowances}
   }
   function reserve(request, project, action, id, run = id) {
-    const {wallet,registered,workspace} = payer(request,project)
+    const {wallet,registered,workspace} = action === 'app_ai' ? personal(request) : payer(request,project)
     const current = balance(wallet,registered)
     const price = costs[action]
     if (current.available < price) throw failure(402,`本次需要 ${price} 积分，当前可用 ${current.available} 分。请在设置中查看套餐或兑换。`)
@@ -112,5 +119,5 @@ export function createCredits(db) {
         ORDER BY u.created DESC LIMIT 200`,account.id,workspace ?? null,workspace ?? null,project ?? null,project ?? null,actor ?? null,actor ?? null)
     })
   }
-  return {summary,reserve,settle,once,replay,register}
+  return {summary,reserve,settle,once,replay,register,accountBalance,appCost:costs.app_ai}
 }

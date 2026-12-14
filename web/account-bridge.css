@@ -1,0 +1,10 @@
+.forma-auth{width:min(390px,92vw);padding:26px;border:1px solid #dedde6;border-radius:20px;background:white;color:#252734;box-shadow:0 20px 90px #150c3655}
+.forma-auth::backdrop{background:#0f102579;backdrop-filter:blur(6px)}
+.forma-auth form,.forma-auth label{display:grid;gap:14px}
+.forma-auth label{gap:6px;font-weight:500}
+.forma-auth h2,.forma-auth p{margin:0}
+.forma-auth p{color:#626574;line-height:1.6}
+.forma-auth p[role=alert]{color:#b22940}
+.forma-auth input{width:100%;padding:11px 13px;border:1px solid #d7d8df;border-radius:9px;color:#111;background:white;font-size:16px}
+.forma-auth footer{display:flex;justify-content:flex-end;gap:16px}
+.forma-auth a{color:#5a4ecb}

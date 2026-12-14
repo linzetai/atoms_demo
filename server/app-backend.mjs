@@ -15,7 +15,7 @@ function readMessages(messages) {
   return messages.map(({role, content}) => ({role, content}))
 }
 
-function createModelGateway(db, config) {
+export function createModelGateway(db, config) {
   db.run('CREATE TABLE IF NOT EXISTS app_model_daily (day INTEGER NOT NULL, scope TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY(day, scope))')
   const dailyLimit = Number.isSafeInteger(config.appModelLimit) && config.appModelLimit >= 0 ? config.appModelLimit : 120
   const projectLimit = Number.isSafeInteger(config.appModelProjectLimit) && config.appModelProjectLimit >= 0 ? config.appModelProjectLimit : 48
@@ -117,6 +117,7 @@ export function registerAppBackend(app, {db, runs, config, rootFor, manifest, co
     const version = rootFor(scope, key, ticket)
     const spec = (await manifest(runs, version)).backend
     if (!version || !spec?.actions.includes(action)) return reply.code(404).send({error: '后端函数不存在'})
+    if (spec.metered?.includes(action)) return reply.code(403).send({error:'请在 Forma 中确认本次解读'})
     if (request.body == null || !Object.hasOwn(request.body, 'input')) {
       return reply.code(400).send({error: '请求缺少 input'})
     }

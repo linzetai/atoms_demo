@@ -53,6 +53,21 @@ npm run test:e2e
 
 托管后端使用 `backend/index.mjs` 导出 `handlers`，并在 `app.json` 声明 `backend.actions`。前端通过 `window.atomsBackend.call(函数名, 参数)` 调用。后端函数在独立容器中运行，`backend.model` 为 `true` 时可通过 `context.model(messages)` 调用服务端模型。
 
+### 应用账户、积分和云端记录
+
+在 app.json 中为需要授权的集合设置 mode 为 account，可通过 window.atomsData 创建、查询、修改和删除仅本人可见的记录。预览与发布数据分开，访客不会自动产生账户记录。原有 private 集合继续按浏览器访客隔离。
+
+~~~json
+{
+  "backend": {"actions":["interpret"], "model":true, "metered":["interpret"]},
+  "collections": {"notes":{"mode":"account","fields":{"note":"string"}}}
+}
+~~~
+
+- 调用 window.atomsAccount.status() 查看 loggedIn、display、available、freeRemaining、cost，调用 window.atomsAccount.login() 在 Forma 打开登录。应用拿不到密码、会话令牌或模型密钥。
+- 以 window.atomsBackend.call('interpret', input) 发起 AI 请求。访客每个项目每天免费一次，按浏览器访客标识计算，北京时间零点重置。登录用户由 Forma 确认后从个人账户预留 1 积分，模型与函数成功返回后结算，失败释放。可在设置中的积分明细按项目核对。平台原有模型调用总量限制仍生效。
+
+
 ### 项目数据
 
 生成项目可使用 React、CSS 和哈希路由。在 `app.json` 声明集合。报名表等仅提交集合用 `window.atomsData.create` 写入，项目所有者在编辑器查看预览与线上记录。待办等访客私有集合可声明为 `{"collections":{"tasks":{"mode":"private","fields":{"title":"string","done":"boolean"}}}}`。通过 `atomsData.list('tasks')` 读取本浏览器的记录，使用 `create(collection, fields)`、`update(collection, id, fields)` 和 `delete(collection, id)` 修改。预览和线上分别保存，回退版本保留数据，克隆项目从空集合开始。导出的应用在独立部署时可接入自己的数据服务。

@@ -40,9 +40,11 @@ export async function manifest(runs, version) {
     const routes = Array.isArray(raw.routes) ? raw.routes.slice(0, 48).filter(item =>
       typeof item?.label === 'string' && item.label.length <= 80 && /^#\/[\w/-]*$/.test(item.path)) : []
     const privateCollections = Object.create(null)
+    const accountNames = []
     const collections = Object.fromEntries(Object.entries(raw.collections ?? {}).slice(0, 12).flatMap(([name, fields]) => {
       if (!/^[a-z][a-z0-9_]{0,39}$/.test(name) || !fields || typeof fields !== 'object') return []
-      const privateMode = fields.mode === 'private' && typeof fields.fields === 'object' && fields.fields
+      if (fields.mode === 'account') accountNames.push(name)
+      const privateMode = ['private','account'].includes(fields.mode) && typeof fields.fields === 'object' && fields.fields
       const schema = Object.entries(privateMode ? fields.fields : fields).filter(([key, type]) =>
         /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key) && ['string', 'number', 'boolean'].includes(type))
       if (privateMode) {
@@ -53,7 +55,7 @@ export async function manifest(runs, version) {
     }))
     let backend = null
     try { backend = parseBackendSpec(raw) } catch { /* Preserve frontend preview for older manifests. */ }
-    return {routes, collections, privateCollections, backend, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
+    return {routes, collections, privateCollections, accountNames, backend, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
   } catch {
     return {routes: [], collections: {}, privateCollections:{}}
   }
@@ -90,13 +92,23 @@ const bridge = `
     if (parent === window) return Promise.reject(new Error('请通过应用入口打开'));
     const channel = new MessageChannel();
     return new Promise((resolve,reject) => {
-      const timeout = setTimeout(() => {channel.port1.close();reject(new Error('数据请求超时'));},15000);
+      const timeout = setTimeout(() => {channel.port1.close();reject(new Error('数据请求超时'));},action==='invoke'||action==='login'?180000:15000);
       channel.port1.onmessage = event => {
         clearTimeout(timeout);channel.port1.close();
         if (event.data.error) reject(new Error(event.data.error));
         else resolve(event.data.result);
       };
-      parent.postMessage({type:'forma:data',action,collection,fields,id,key},meta.platform,[channel.port2]);
+      parent.postMessage({type:'forma:data',action,collection,fields,id,key,version:meta.version},meta.platform,[channel.port2]);
+    });
+  }
+  if (meta.account) {
+    window.atomsAccount = Object.freeze({
+      status:()=>data('status'),
+      async login(){
+        const result = await data('login');
+        dispatchEvent(new Event('forma:account'));
+        return result;
+      }
     });
   }
   window.atomsData = Object.freeze({
@@ -117,6 +129,7 @@ const bridge = `
     window.atomsBackend = Object.freeze({
       async call(action, input = {}, {signal} = {}) {
         if (!meta.backendActions.includes(action)) throw new Error('后端函数不存在');
+        if (meta.metered.includes(action)) return data('invoke',action,input);
         const response = await fetch(meta.base + '_backend/' + encodeURIComponent(action), {
           method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'},
           body: JSON.stringify({input}), signal
@@ -255,14 +268,16 @@ export function createArtifacts(db, runs, config, preview) {
       const html = await readFile(path, 'utf8')
       reply.header('Content-Security-Policy',
         `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}' ${inlinePolicy(html)}; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source} data:; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
-      const {privateCollections, backend} = await manifest(runs, version)
+      const {privateCollections, backend, accountNames} = await manifest(runs, version)
       const privateNames = Object.keys(privateCollections)
       const base = `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`
-      if (privateNames.length && request.query.frame !== '1') {
+      const metered = backend?.metered ?? []
+      const account = !!(metered.length || accountNames?.length)
+      if ((privateNames.length || account) && request.query.frame !== '1') {
         return reply.redirect(config.platformOrigin + '/app-view?' + new URLSearchParams({scope,key,ticket:ticket ?? ''}))
       }
       const waitForScripts = /<script\b(?![^>]*\b(?:async|type\s*=\s*["']?module)\b)[^>]*\bsrc\s*=/i.test(html)
-      const meta = JSON.stringify({base, privateNames, waitForScripts, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
+      const meta = JSON.stringify({base, account, metered, version:version.id, privateNames, waitForScripts, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
       if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, head => head + script)
       return html.replace(/^(?:\s*<!doctype[^>]*>)?(?:\s*<html\b[^>]*>)?/i, start => start + '<head>' + script + '</head>')

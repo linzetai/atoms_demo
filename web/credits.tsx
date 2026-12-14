@@ -4,7 +4,7 @@ import {CreditReport} from './credit-report'
 
 const state = {reserved:'预留',charged:'已扣除',released:'已释放'}
 const names = {guest:'访客试用',free:'Free',pro:'Pro'}
-const actions:Record<string,string> = {build:'构建',plan:'规划',revise:'修订'}
+const actions:Record<string,string> = {build:'构建',plan:'规划',revise:'修订',app_ai:'应用 AI 解读'}
 
 type Usage = {id:string;run:string|null;workspace:string|null;actor:string;project:string;
   workspace_name:string|null;project_name:string;actor_name:string;kind:string;state:keyof typeof state;amount:number;created:number}
@@ -55,7 +55,7 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
             <option key={id} value={id!}>{label}</option>)}
         </select></label>)}</div>
       {filtered.length ? <div className="usage-scroll"><table><thead><tr><th>日期</th><th>项目</th><th>成员</th><th>动作</th><th>积分</th><th>状态</th></tr></thead>
-        <tbody>{filtered.map(item => <tr key={item.id}><td>{new Date(item.created).toLocaleDateString('zh-CN')}</td><td>{item.project_name}</td><td>{item.actor_name}</td>
+        <tbody>{filtered.map(item => <tr key={item.id}><td>{new Date(item.created).toLocaleString('zh-CN',{hour12:false})}</td><td>{item.project_name}</td><td>{item.actor_name}</td>
           <td>{actions[item.kind]}</td><td>{item.amount}</td><td>{state[item.state]}</td></tr>)}</tbody></table></div>
         : <p>这里会显示你支付的积分用量。</p>}
     </details><a className="quiet" href="#billing">查看套餐与账单</a></>}

@@ -13,7 +13,11 @@ export function parseBackendSpec(manifest) {
       new Set(actions).size !== actions.length || (model !== undefined && typeof model !== 'boolean')) {
     throw new Error('app.json 的 backend.actions 应声明 1 到 12 个唯一的函数名，backend.model 应为布尔值')
   }
-  return {actions, model: model === true}
+  const metered = backend.metered ?? []
+  if (!Array.isArray(metered) || metered.some(name => !model || !actions.includes(name))) {
+    throw new Error('backend.metered 只能声明已开启模型的后端函数')
+  }
+  return {actions, model: model === true, ...(metered.length ? {metered} : {})}
 }
 
 export async function readBackendSpec(dir) {

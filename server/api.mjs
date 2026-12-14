@@ -12,6 +12,7 @@ import {registerProjectImport} from './project-import.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
+import {registerAppAccount} from './app-account.mjs'
 import {registerPrivateData} from './private-data.mjs'
 import {createPreviewAccess} from './preview.mjs'
 import {createCredits} from './credits.mjs'
@@ -60,6 +61,7 @@ export async function createPlatform(config, override, plugins = []) {
   registerGitHub(app, db, config, requireAccount, config.githubFetch)
   credits.register(app, requireAccount)
   registerPrivateData(app,db,runs,preview)
+  registerAppAccount(app,{db,runs,preview,config,credits,override})
   const actor = request => ({account:request.account?.id, guest:request.guest})
   const project = (request, required = request.method === 'GET' ? 'viewer' : 'editor') => {
     const row = db.get('SELECT * FROM projects WHERE id=?', request.params.id)
@@ -107,7 +109,7 @@ export async function createPlatform(config, override, plugins = []) {
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
-      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:runs.hasPreview(v) ? previewUrl(v,request) : null, privateData:Object.keys(info.privateCollections).length > 0,
+      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:runs.hasPreview(v) ? previewUrl(v,request) : null, privateData:Object.keys(info.privateCollections).length > 0 || !!info.backend?.metered?.length,
         ticket:preview.issue(request,v),routes:info.routes,backend:info.backend ?? null}
     }))
     return {...snapshot, versions:summaries}
