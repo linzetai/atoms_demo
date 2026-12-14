@@ -1,4 +1,4 @@
-export type Credits = {plan:'guest'|'free'|'pro'; available:number; free:number; pro:number; reserved:number; expires:number|null;
+export type Credits = {plan:'guest'|'free'|'pro'; available:number; development?:number; free:number; pro:number; reserved:number; expires:number|null;
   costs:{plan:number;revise:number;build:number;race:number};allowances:{guest:number;free:number;pro:number}}
 export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number;description?:string;avatar?:string|null}
 export type Run = {id: string; created:number; prompt:string; paused:number; input_message:number|null; kind: 'build' | 'plan'; after_run:string|null; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}

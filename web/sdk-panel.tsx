@@ -9,7 +9,7 @@ const labels={input:'普通输入',output:'输出',read:'缓存读取',write:'�
 type Rate=keyof typeof labels
 type SDK={paused:string[];actions:FunctionPrice[];rows:Usage[];registered:boolean;spent:number;available:number;share:number;billing:boolean;revision:number;
   models:{id:string;provider:string;model:string;rates:Record<Rate,number>}[];settings:Settings;collections:string[];functions:string[]}
-const value=(n:number|null)=>n==null?'—':n.toLocaleString('zh-CN',{maximumFractionDigits:6})
+const value=(n:number|null)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('zh-CN',{maximumFractionDigits:6})
 export function SDKPanel({project}:{project:Project}){
   const route='/projects/'+project.id+'/sdk'
   const [info,setInfo]=useState<SDK>()
@@ -85,7 +85,7 @@ export function SDKPanel({project}:{project:Project}){
             <label>模型<select value={settings.model} onChange={e=>edit({model:e.target.value})}>
               {!model&&<option value={settings.model}>已停用，请重选</option>}
               {info.models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.model}</option>)}</select></label>
-            <label>每日预算（积分）<input required type="number" min={.01} max={10000} step={.01} value={settings.dailyLimit||''} onChange={e=>edit({dailyLimit:Number(e.target.value)})}/></label>
+            <label>每日预算（积分）<input required type="number" min={.01} max={10000} step={.01} value={Number.isFinite(settings.dailyLimit)?settings.dailyLimit:''} onChange={e=>edit({dailyLimit:e.target.valueAsNumber})}/></label>
           </div>
           <h3>使用者付费</h3>
           {info.actions.map(a=><article key={a.name}><strong>{a.name}</strong> · {a.live!==null?'线上 ':''}{a.draft!==null?'草稿':''}
@@ -96,8 +96,8 @@ export function SDKPanel({project}:{project:Project}){
             </div>
             <small>公开应用每次有效付费分成 {value(prices[a.name]*info.share/100)} 积分</small>
           </article>)}
-          <label>访客每天免费 <input type="number" min={0} max={100} required value={settings.guestDaily} onChange={e=>edit({guestDaily:Number(e.target.value)})}/> 次</label>
-          <p>各函数共享访客额度，0 表示仅限登录用户。每日北京时间零点重置。免费调用也消耗开发者的模型预算。</p>
+          <label>访客每天免费 <input type="number" min={0} max={100} required value={Number.isFinite(settings.guestDaily)?settings.guestDaily:''} onChange={e=>edit({guestDaily:e.target.valueAsNumber})}/> 次</label>
+          <p>各函数共享访客额度，0 表示仅限登录用户。每日北京时间零点重置。正式计费时，免费调用也消耗开发者的模型预算。</p>
           {owner&&<button className="primary" disabled={!model}>保存应用配置</button>}
         </fieldset>
       </form>

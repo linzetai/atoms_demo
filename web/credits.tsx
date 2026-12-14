@@ -57,7 +57,7 @@ export function CreditSettings({credits,account,redeem=false}: {credits:Credits;
         </select></label>)}</div>
       {filtered.length ? <div className="usage-scroll"><table><thead><tr><th>日期</th><th>项目</th><th>成员</th><th>动作</th><th>积分</th><th>状态</th></tr></thead>
         <tbody>{filtered.map(item => <tr key={item.id}><td>{new Date(item.created).toLocaleString('zh-CN',{hour12:false})}</td><td>{item.project_name}</td><td>{item.actor_name}</td>
-          <td>{actions[item.kind]}</td><td>{item.amount}</td><td>{state[item.state]}</td></tr>)}</tbody></table></div>
+          <td>{actions[item.kind]}</td><td>{Number(item.amount.toFixed(6))}</td><td>{state[item.state]}</td></tr>)}</tbody></table></div>
         : <p>这里会显示你支付的积分用量。</p>}
     </details><a className="quiet" href="#billing">查看套餐与账单</a></>}
   </>

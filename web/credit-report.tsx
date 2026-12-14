@@ -55,6 +55,8 @@ export function CreditReport() {
       name = (group === 'actor' ? row.actor_name : row.project_name) || id
     grouped.set(id, { name, amount: (grouped.get(id)?.amount ?? 0) + row.amount })
   }
+  total=Number(total.toFixed(6))
+  for(const d of days)d.value=Number(d.value.toFixed(6))
   const filtered = [...grouped]
     .filter(([id, row]) => (id + row.name).toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => b[1].amount - a[1].amount)
@@ -157,7 +159,7 @@ export function CreditReport() {
                         {row.name}
                         <small>{id}</small>
                       </td>
-                      <td>{row.amount}</td>
+                      <td>{Number(row.amount.toFixed(6))}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -109,7 +109,7 @@ export function Billing({ credits }: { credits: Home['credits'] }) {
         .catch((e) => setError(e.message))
   }, [tab])
   const pro = credits.plan === 'pro'
-  const total = credits.allowances.free + (pro ? credits.allowances.pro : 0)
+  const total = Number((credits.allowances.free + (pro ? credits.allowances.pro : 0)+(credits.development??0)).toFixed(6))
   return (
     <>
       <section className="settings-panel balance-card">
@@ -122,6 +122,7 @@ export function Billing({ credits }: { credits: Home['credits'] }) {
         <progress aria-label="剩余积分" value={credits.available} max={total} />
         <p>
           免费积分 {credits.free} / {credits.allowances.free}
+          {credits.development ? ' · 可用开发积分 '+credits.development : ''}
           {pro ? ' · Pro 至 ' + new Date(credits.expires!).toLocaleDateString('zh-CN') : ''}
         </p>
       </section>
