@@ -107,7 +107,7 @@ export async function createPlatform(config, override, plugins = []) {
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
       return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
-        ticket:preview.issue(request,v),routes:info.routes}
+        ticket:preview.issue(request,v),routes:info.routes,backend:info.backend ?? null}
     }))
     return {...snapshot, versions:summaries}
   }

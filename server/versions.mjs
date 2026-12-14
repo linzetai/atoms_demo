@@ -80,7 +80,7 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
     const files = await listFiles(dir)
     const entries = await Promise.all(files.filter(file => file !== 'Dockerfile').map(async file =>
       [file, await readFile(join(dir, file))]))
-    entries.push(['README.md', Buffer.from('# Exported app\n\nUse Node.js 22.22+ and run npm ci, npm run dev or npm run build.\n\nData collections in app.json use the hosted window.atomsData API. Connect your own data endpoint when deploying outside the platform.\n')])
+    entries.push(['README.md', Buffer.from('# Exported app\n\nUse Node.js 22.22+ and run npm ci, npm run dev or npm run build.\n\nForma hosts the frontend and the backend functions declared in app.json. The backend entry is backend/index.mjs and the frontend calls window.atomsBackend.call. Forma also provides the window.atomsData API for data collections. Deploying outside Forma requires a runtime that implements these interfaces.\n')])
     return reply.type('application/zip').header('Content-Disposition', 'attachment; filename="atoms-project.zip"')
       .send(Buffer.from(zipSync(Object.fromEntries(entries))))
   })

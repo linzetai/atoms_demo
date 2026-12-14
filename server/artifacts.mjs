@@ -1,6 +1,8 @@
 import Fastify from 'fastify'
 import {readFile, stat} from 'node:fs/promises'
 import {join} from 'node:path'
+import {registerAppBackend} from './app-backend.mjs'
+import {parseBackendSpec} from './backend-spec.mjs'
 
 const contentTypes = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
@@ -25,7 +27,9 @@ export async function manifest(runs, version) {
       }
       return schema.length && schema.length <= 16 ? [[name, Object.fromEntries(schema)]] : []
     }))
-    return {routes, collections, privateCollections, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
+    let backend = null
+    try { backend = parseBackendSpec(raw) } catch { /* Preserve frontend preview for older manifests. */ }
+    return {routes, collections, privateCollections, backend, presentationTitle:typeof raw.presentationTitle==='string'?raw.presentationTitle.slice(0,80):undefined}
   } catch {
     return {routes: [], collections: {}, privateCollections:{}}
   }
@@ -61,6 +65,24 @@ const bridge = `
       return reply.json();
     }
   });
+  if (meta.backendActions.length) {
+    window.atomsBackend = Object.freeze({
+      async call(action, input = {}, {signal} = {}) {
+        if (!meta.backendActions.includes(action)) throw new Error('后端函数不存在');
+        const response = await fetch(meta.base + '_backend/' + encodeURIComponent(action), {
+          method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'},
+          body: JSON.stringify({input}), signal
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload || !Object.hasOwn(payload,'result')) {
+          const error = new Error(payload?.error || '应用后端暂不可用，请重试');
+          error.status = response.status;
+          throw error;
+        }
+        return payload.result;
+      }
+    });
+  }
   if (!meta.preview || parent === window) return;
   const send = (type, data) => parent.postMessage({type, ...data}, meta.platform);
   let selecting = false;
@@ -132,6 +154,7 @@ export function createArtifacts(db, runs, config, preview) {
   })
   const cors = async (_request, reply) =>
     reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS').header('Access-Control-Allow-Headers', 'content-type').code(204).send()
+  registerAppBackend(app, {db, runs, config, rootFor, manifest, cors})
   app.options('/:scope/:key/_data/:collection', cors)
   app.options('/preview/:key/:ticket/_data/:collection', cors)
   const writeData = async (request, reply) => {
@@ -182,12 +205,13 @@ export function createArtifacts(db, runs, config, preview) {
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
       reply.header('Content-Security-Policy',
         `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}'; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source}; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
-      const privateNames = Object.keys((await manifest(runs,version)).privateCollections)
+      const {privateCollections, backend} = await manifest(runs, version)
+      const privateNames = Object.keys(privateCollections)
       const base = `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`
       if (privateNames.length && request.query.frame !== '1') {
         return reply.redirect(config.platformOrigin + '/app-view?' + new URLSearchParams({scope,key,ticket:ticket ?? ''}))
       }
-      const meta = JSON.stringify({base, privateNames, preview: scope !== 'apps', platform: config.platformOrigin})
+      const meta = JSON.stringify({base, privateNames, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
       const html = await readFile(path, 'utf8')
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
       return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html

@@ -3,6 +3,8 @@ import {cp, mkdir, readFile, readdir, realpath, rm, stat, symlink} from 'node:fs
 import {basename, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+import {backendEntry, readBackendSpec} from './backend-spec.mjs'
+import {createBackendRuntime} from './backend-runtime.mjs'
 
 const exec = promisify(execFile)
 export const repo = fileURLToPath(new URL('..', import.meta.url))
@@ -11,8 +13,8 @@ const maxBytes = 192 * 1024
 const editable = /^(?:index\.html|app\.json|src\/(?:[\w-]+\/)*[\w.-]+\.(?:jsx?|tsx?|css|json))$/
 
 export function sourceFile(dir, name) {
-  if (typeof name !== 'string' || name.length > 180 || !editable.test(name) || name.includes('..')) {
-    throw new Error('只支持 index.html、app.json 和 src/ 下的应用文件')
+  if (typeof name !== 'string' || name.length > 180 || (name !== backendEntry && !editable.test(name)) || name.includes('..')) {
+    throw new Error('只支持 index.html、app.json、backend/index.mjs 和 src/ 下的应用文件')
   }
   return join(dir, name)
 }
@@ -43,17 +45,24 @@ export async function prepareSource(base, dir) {
 }
 
 export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {}) {
+  const backend = createBackendRuntime({image, maxConcurrent: 1})
   let tail = Promise.resolve()
   return (dir, out, signal, emit) => {
     const job = tail.then(async () => {
       signal.throwIfAborted()
+      const spec = await readBackendSpec(dir)
+      if (spec) {
+        emit('build', '正在验证应用后端函数')
+        await backend.validate({dir, actions: spec.actions, signal})
+        emit('build', '应用后端验证通过')
+      }
       await rm(out, {recursive: true, force: true})
       await mkdir(out, {recursive: true})
       emit('build', '开始构建应用')
       try {
         if (trusted) {
           const link = join(dir, 'node_modules')
-          await symlink(join(repo, 'node_modules'), link)
+          await symlink(join(repo, 'node_modules'), link, process.platform === 'win32' ? 'junction' : 'dir')
           try {
             await exec(process.execPath, [
               join(repo, 'node_modules/vite/bin/vite.js'), 'build', '--base=./', '--config',

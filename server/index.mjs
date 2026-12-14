@@ -18,6 +18,8 @@ const config = {
   race: process.env.ATOMS_RACE === '1' || fixture,
   image: process.env.ATOMS_BUILDER_IMAGE,
   dailyLimit: Number(process.env.ATOMS_DAILY_LIMIT ?? 60),
+  appModelLimit: Number(process.env.ATOMS_APP_MODEL_DAILY_LIMIT ?? 120),
+  appModelProjectLimit: Number(process.env.ATOMS_APP_MODEL_PROJECT_DAILY_LIMIT ?? 48),
   logErrors: true,
   webRoot: dev ? undefined : join(process.cwd(), 'dist')
 }
