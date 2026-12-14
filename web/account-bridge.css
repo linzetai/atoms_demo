@@ -9,6 +9,7 @@
 .forma-auth footer{display:flex;justify-content:flex-end;gap:16px}
 .forma-auth a{color:#5a4ecb}
 
-.forma-auth{color-scheme:light}
+.forma-auth{color-scheme:light;max-height:calc(100dvh - 20px);overflow:auto}
+@media(max-height:480px){.forma-auth{padding:16px}.forma-auth form{gap:8px}.forma-auth p{font-size:14px}}
 .forma-auth footer button{min-height:44px;min-width:60px}
 .forma-auth input:focus{outline:2px solid #6966df;outline-offset:1px}

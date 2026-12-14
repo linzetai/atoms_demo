@@ -65,6 +65,25 @@ export function AppView() {
       .catch(e => setError(e.message))
   }, [])
   const frame = useRef<HTMLIFrameElement>(null)
+  useEffect(()=>{
+    const viewport = window.visualViewport
+    const element = frame.current
+    if (!element || !viewport) return
+    // Only the top-level page sees the visual viewport change with the keyboard.
+    // Let the browser handle pinch zoom without rescaling the embedded layout.
+    const fit = () => {
+      if (Math.abs(viewport.scale-1) > .01 || viewport.height < 1) return
+      element.style.setProperty('--visible-height',Math.floor(viewport.height)+'px')
+      element.style.setProperty('--visible-top',Math.max(0,Math.floor(viewport.offsetTop))+'px')
+    }
+    fit()
+    viewport.addEventListener('resize',fit)
+    viewport.addEventListener('scroll',fit)
+    return ()=>{
+      viewport.removeEventListener('resize',fit)
+      viewport.removeEventListener('scroll',fit)
+    }
+  },[view])
   const query = new URLSearchParams(location.search)
   const scope = query.get('scope') ?? ''
   const key = query.get('key') ?? ''
