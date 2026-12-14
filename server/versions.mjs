@@ -4,6 +4,7 @@ import {createTwoFilesPatch} from 'diff'
 import {zipSync} from 'fflate'
 import {manifest} from './artifacts.mjs'
 import {listFiles, readSource} from './build.mjs'
+import {projectFileKind} from './project-files.mjs'
 import {uuid} from './runs.mjs'
 import {failure, input} from './http.mjs'
 
@@ -18,6 +19,10 @@ export function registerVersionRoutes(app, {db, runs, project, getVersion, busy,
     const name = input(request.query.path, 180)
     const read = async version => {
       const dir = runs.sourceDir(version.source)
+      if (projectFileKind(name) === 'asset') {
+        const bytes = await readFile(join(dir, name))
+        return '二进制资源 · ' + bytes.length + ' 字节'
+      }
       if (['package.json','package-lock.json','vite.config.mjs'].includes(name)) return readFile(join(dir, name), 'utf8')
       return readSource(dir, name)
     }

@@ -1,12 +1,36 @@
 import Fastify from 'fastify'
+import {createHash} from 'node:crypto'
 import {readFile, stat} from 'node:fs/promises'
 import {join} from 'node:path'
 import {registerAppBackend} from './app-backend.mjs'
 import {parseBackendSpec} from './backend-spec.mjs'
+import {validPath} from './project-files.mjs'
 
 const contentTypes = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
-  json: 'application/json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2'
+  json: 'application/json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
+  ico: 'image/x-icon', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+  mjs: 'text/javascript; charset=utf-8', txt: 'text/plain; charset=utf-8',
+  csv: 'text/csv; charset=utf-8', webmanifest: 'application/manifest+json'
+}
+
+// Standalone HTML often uses inline scripts or onclick attributes. Authorize the
+// exact content shipped with this version while keeping external scripts scoped.
+function inlinePolicy(html) {
+  const scripts = new Set()
+  const handlers = new Set()
+  const hash = text => "'sha256-" + createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('base64') + "'"
+  for (const [, body] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+    if (body.trim()) scripts.add(hash(body))
+    if (scripts.size >= 64) break
+  }
+  for (const [, , code] of html.matchAll(/\son[a-z]+\s*=\s*(["'])(.*?)\1/gi)) {
+    handlers.add(hash(code))
+    if (handlers.size >= 64) break
+  }
+  const attr = handlers.size ? "; script-src-attr 'unsafe-hashes' " + [...handlers].join(' ') : ''
+  return [...scripts].join(' ') + attr
 }
 
 export async function manifest(runs, version) {
@@ -137,7 +161,7 @@ export function createArtifacts(db, runs, config, preview) {
     if (scope === 'examples') return config.examples?.find(example => example.id === key)
     if (scope === 'preview') {
       const version = runs.version(key)
-      return preview.check(version,ticket) ? version : null
+      return preview.check(version,ticket) && runs.hasPreview(version) ? version : null
     }
     if (scope === 'apps') {
       const project = db.get('SELECT published FROM projects WHERE slug=?', key)
@@ -192,19 +216,21 @@ export function createArtifacts(db, runs, config, preview) {
     const ticket = scope === 'preview' ? parts.shift() : undefined
     const version = rootFor(scope, key, ticket)
     const name = parts.join('/') || 'index.html'
-    if (!version || name.includes('..') || !/^[\w./-]+$/.test(name)) return reply.code(404).send()
+    if (!version || !validPath(name)) return reply.code(404).send()
     const folder = runs.distDir(version.source)
     const path = join(folder, name)
-    const type = contentTypes[name.split('.').at(-1)]
-    if (!type) return reply.code(404).send()
+    const ext = name.split('.').at(-1).toLowerCase()
+    if (!Object.hasOwn(contentTypes, ext)) return reply.code(404).send()
     try {
       const file = await stat(path)
       if (!file.isFile() || file.size > 8 * 1024 * 1024) return reply.code(404).send()
-      reply.type(type).header('Cache-Control', scope === 'preview' || name.endsWith('.html') ? 'no-store' : 'public, max-age=86400')
-      if (!name.endsWith('.html')) return await readFile(path)
+      reply.type(contentTypes[ext]).header('Cache-Control', scope === 'preview' || ext === 'html' ? 'no-store' : 'no-cache')
+      if (ext === 'svg') reply.header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+      if (ext !== 'html') return await readFile(path)
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
+      const html = await readFile(path, 'utf8')
       reply.header('Content-Security-Policy',
-        `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}'; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source}; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
+        `sandbox allow-scripts allow-forms; default-src 'none'; script-src ${source} 'nonce-${nonce}' ${inlinePolicy(html)}; style-src ${source} 'unsafe-inline'; img-src ${source} data:; font-src ${source} data:; connect-src ${source}; form-action 'none'; base-uri 'none'; frame-ancestors ${config.platformOrigin}`)
       const {privateCollections, backend} = await manifest(runs, version)
       const privateNames = Object.keys(privateCollections)
       const base = `${origin}/${scope}/${key}/${ticket ? ticket + '/' : ''}`
@@ -212,7 +238,6 @@ export function createArtifacts(db, runs, config, preview) {
         return reply.redirect(config.platformOrigin + '/app-view?' + new URLSearchParams({scope,key,ticket:ticket ?? ''}))
       }
       const meta = JSON.stringify({base, privateNames, backendActions: backend?.actions ?? [], preview: scope !== 'apps', platform: config.platformOrigin})
-      const html = await readFile(path, 'utf8')
       const script = `<script nonce="${nonce}">window.__atoms=${meta};${bridge}</script>`
       return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, head => head + script) : script + html
     } catch (error) {

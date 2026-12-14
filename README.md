@@ -41,6 +41,16 @@ npm run test:e2e
 
 ## 应用运行方式
 
+### 导入已有项目
+
+在首页或「项目」页选择「导入项目」，上传 ZIP、项目文件夹或单个 HTML。支持带 `index.html` 的静态网页、Vite + React 项目和 Forma 导出包。确认文件清单和项目名称后，在编辑器输入修改需求。导入本身免费，调用智能体沿用现有积分规则。历史中的 V1 保存导入的源码和资源，可查看差异、恢复、克隆或下载。
+
+项目最多 200 个文件、合计 8 MB，单个 UTF-8 源文件上限 192 KB，图片和字体单个上限 4 MB。使用平台固定的 React、React DOM 和 Vite，导入时跳过隐藏文件、依赖目录、包清单和构建配置。构建缺少其他依赖时可从保留的源码让智能体修复。静态资源请使用项目内的相对路径。
+
+托管后端使用 `backend/index.mjs` 导出 `handlers`，并在 `app.json` 声明 `backend.actions`。前端通过 `window.atomsBackend.call(函数名, 参数)` 调用。后端函数在独立容器中运行，`backend.model` 为 `true` 时可通过 `context.model(messages)` 调用服务端模型。
+
+### 项目数据
+
 生成项目可使用 React、CSS 和哈希路由。在 `app.json` 声明集合。报名表等仅提交集合用 `window.atomsData.create` 写入，项目所有者在编辑器查看预览与线上记录。待办等访客私有集合可声明为 `{"collections":{"tasks":{"mode":"private","fields":{"title":"string","done":"boolean"}}}}`。通过 `atomsData.list('tasks')` 读取本浏览器的记录，使用 `create(collection, fields)`、`update(collection, id, fields)` 和 `delete(collection, id)` 修改。预览和线上分别保存，回退版本保留数据，克隆项目从空集合开始。导出的应用在独立部署时可接入自己的数据服务。
 
 匿名用户可直接创建项目，初始有 8 分。注册后可在设置中认领本浏览器的项目，并在其他设备登录。工作区支持通过一次性邀请加入编辑者和查看者。Free 账户初始有 20 分，兑换 Pro 增加 100 分、有效期 30 天。规划与修订各 1 分，构建 3 分，双路赛马共 6 分。失败和取消会释放相应预留积分。

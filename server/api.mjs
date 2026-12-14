@@ -8,6 +8,7 @@ import {failure, input} from './http.mjs'
 import {registerGitHub} from './github.mjs'
 import {slideTheme} from './slides/deck.mjs'
 import {registerAssets} from './project-assets.mjs'
+import {registerProjectImport} from './project-import.mjs'
 import {registerFolders} from './folders.mjs'
 import {registerAccounts} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
@@ -106,7 +107,7 @@ export async function createPlatform(config, override, plugins = []) {
       publicUrl: p.published ? `${config.artifactOrigin}/apps/${p.slug}/` : null}
     const summaries = await Promise.all(versions.map(async v => {
       const info = await manifest(runs,v)
-      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:previewUrl(v,request), privateData:Object.keys(info.privateCollections).length > 0,
+      return {...v, presentationTitle:info.presentationTitle ?? (p.deck_style ? /^已完成《(.+?)》，共/.exec(v.label)?.[1] : undefined), presentation:runs.hasPresentation(v), previewUrl:runs.hasPreview(v) ? previewUrl(v,request) : null, privateData:Object.keys(info.privateCollections).length > 0,
         ticket:preview.issue(request,v),routes:info.routes,backend:info.backend ?? null}
     }))
     return {...snapshot, versions:summaries}
@@ -181,6 +182,7 @@ export async function createPlatform(config, override, plugins = []) {
     model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example:publicExample(readingClub,request),
     examples:catalog.map(item => publicExample(item,request))
   }))
+  registerProjectImport(app, {db, runs, makeProject, credits})
   app.post('/api/projects', async request => {
     if (request.body?.template) {
       const example = catalog.find(item => item.id === request.body.template)

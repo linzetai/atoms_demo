@@ -1,0 +1,100 @@
+import {useEffect, useRef, useState} from 'react'
+import {FileArchive, FolderOpen, LoaderCircle, Upload, X} from 'lucide-react'
+import {api} from './api'
+import {readProject, type ProjectUpload} from './import-project'
+import './import-dialog.css'
+
+export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const directory = useRef<HTMLInputElement>(null)
+  const [project, setProject] = useState<ProjectUpload>()
+  const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const requestId = useRef('')
+
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
+
+  async function choose(selection: FileList | null) {
+    if (!selection?.length || busy) return
+    const selected = Array.from(selection)
+    setBusy('正在检查项目文件…')
+    setError('')
+    setProject(undefined)
+    try {
+      const upload = await readProject(selected)
+      requestId.current = crypto.randomUUID()
+      setTitle(upload.title)
+      setProject(upload)
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function submit() {
+    if (!title.trim() || !project || busy) return
+    setBusy('正在上传和构建项目…')
+    setError('')
+    try {
+      const result = await api<{id:string}>('/projects/import', {
+        title:title.trim(), folder, files:project.files
+      }, requestId.current)
+      location.assign('/projects/' + result.id)
+    } catch (error) {
+      setError((error as Error).message)
+      setBusy('')
+    }
+  }
+
+  return <dialog ref={dialog} className="project-import" aria-labelledby="import-title"
+    onCancel={event => {event.preventDefault(); if (!busy) onClose()}}>
+    <form onSubmit={event => {event.preventDefault(); void submit()}}>
+      <header>
+        <h2 id="import-title">导入项目</h2>
+        <button type="button" className="icon-button" aria-label="关闭" disabled={!!busy} onClick={onClose}><X size={18}/></button>
+      </header>
+      <p>导入已有网页，保留初始版本，再与智能体一起修改。</p>
+      <input hidden ref={picker} type="file" aria-label="ZIP 或 HTML 文件" accept=".zip,.html,.htm"
+        onChange={e => {void choose(e.currentTarget.files); e.currentTarget.value=''}}/>
+      <input hidden ref={directory} type="file" aria-label="项目文件夹" multiple {...{webkitdirectory:''}}
+        onChange={e => {void choose(e.currentTarget.files); e.currentTarget.value=''}}/>
+      {project ? <>
+        <div className="import-summary">
+          <FileArchive size={24}/>
+          <div><strong>{project.backend ? '前端和托管后端' : 'Web 项目'}</strong>
+            <small>{project.files.length} 个文件 · {Math.ceil(project.size/1024)} KB</small></div>
+          <button type="button" className="quiet" disabled={!!busy}
+            onClick={() => {setProject(undefined); setError('')}}>重新选择</button>
+        </div>
+        <details><summary>查看导入文件{project.skipped > 0 && ' · 已跳过 ' + project.skipped + ' 个文件'}</summary>
+          <ul>{project.files.map(item => <li key={item.path}>{item.path}</li>)}</ul>
+        </details>
+        <label>项目名称<input required maxLength={80} value={title} disabled={!!busy}
+          onChange={event => {setTitle(event.target.value); requestId.current = crypto.randomUUID()}}/></label>
+      </> : <div className={'import-drop' + (dragging ? ' dragging' : '')}
+        onDragOver={event => {event.preventDefault();setDragging(true)}}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {event.preventDefault();setDragging(false);void choose(event.dataTransfer.files)}}>
+        <Upload size={26}/>
+        <strong>拖入 ZIP 或 HTML 文件</strong>
+        <div>
+          <button type="button" className="primary" disabled={!!busy} onClick={() => picker.current?.click()}>选择文件</button>
+          <button type="button" className="quiet" disabled={!!busy} onClick={() => directory.current?.click()}><FolderOpen size={16}/>选择文件夹</button>
+        </div>
+      </div>}
+      <p className="import-help">支持静态网页、Vite + React 和 Forma 导出包。项目需包含 index.html，最多 200 个文件，合计 8 MB。构建使用平台依赖，自动跳过 .env、node_modules 和构建配置。</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {busy && <div role="status"><LoaderCircle size={16}/>{busy}</div>}
+      {project && <footer><button type="button" className="quiet" onClick={onClose} disabled={!!busy}>取消</button>
+        <button className="primary" disabled={!!busy || !title.trim()}>导入并打开</button></footer>}
+    </form>
+  </dialog>
+}

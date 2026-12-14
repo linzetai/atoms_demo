@@ -1,7 +1,8 @@
 import {applyTheme} from './theme'
 import {useCallback, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search} from 'lucide-react'
+import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search, Upload} from 'lucide-react'
+import {ImportDialog} from './import-dialog'
 import {api, previewViewport, type Home, type Project} from './api'
 import {Drawer,useCompact,useComposerViewport} from './mobile'
 import {ModePicker, submitOnEnter} from './composer'
@@ -42,6 +43,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const [showGameLink,setShowGameLink] = useState(()=>!sessionStorage.getItem('game-banner-dismissed'))
   const [filter,setFilter] = useState('全部')
   const [addingFolder,setAddingFolder] = useState(false)
+  const [importing, setImporting] = useState(false)
   const folderId = new URLSearchParams(location.search).get('folder')
   const folder = home?.folders.find(item => item.id === folderId)
   const [query,setQuery] = useState('')
@@ -74,6 +76,8 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
   const all = updated ?? home?.projects ?? []
   const projects = all.filter(item => !item.archived)
   const canEdit = home?.workspace?.role !== 'viewer'
+  const importButton = home && canEdit && <button type="button" className="quiet" disabled={pending}
+    onClick={() => setImporting(true)}><Upload size={15}/>导入项目</button>
   const mutateProject = async (id:string, action:string, body:object) => {
     setError('')
     setPending(true)
@@ -154,6 +158,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
       <AccountFooter home={home} compact={compact}/>
   </>
   return <div className={'dashboard' + (collapsed && !compact ? ' rail' : '')}>
+    {importing && <ImportDialog folder={folder?.id} onClose={() => setImporting(false)}/>}
     {compact ? drawer && <Drawer onClose={()=>setDrawer(false)}>{sidebar}</Drawer> : <aside className="sidebar">{sidebar}</aside>}
     <main className="dashboard-body">
       {compact && page === '首页' && showGameLink && <div className="game-banner">
@@ -184,7 +189,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
           </form>
           <div className="starter-links">{slides ? null : starter ? <><a href="/">返回首页</a>
             <button onClick={() => {setPrompt(page === '游戏' ? '做一个中文贪吃蛇网页游戏，支持方向键、触屏方向按钮、暂停、重开和分数。' : '制作一个可用方向键翻页的产品发布演示文稿，包含封面、用户需求、解决方案和总结。');document.getElementById('idea')?.focus()}}>使用{page === '游戏' ? '贪吃蛇' : '产品发布'}示例需求</button></>
-            : <><a href="/slides"><Presentation size={15}/>幻灯片</a><a href="/game"><Gamepad2 size={15}/>游戏</a></>}</div>
+            : <><a href="/slides"><Presentation size={15}/>幻灯片</a><a href="/game"><Gamepad2 size={15}/>游戏</a>{importButton}</>}</div>
         </div>
       </section>}
       <section className="library">
@@ -192,7 +197,8 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
         {page === '首页' ? <div className="library-head"><div className="pill-tabs">{['发现','项目','模板'].map(item =>
           <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
           <a className="quiet" href={tab === '项目' ? '/my-projects' : tab === '模板' ? '/templates' : '/discover'}>查看全部<ChevronRight size={14}/></a></div>
-          : slides ? null : <h2>{folder?.name ?? (page === '游戏' ? '游戏示例' : page)}</h2>}
+          : page === '项目' ? <div className="library-head"><h2>{folder?.name ?? page}</h2>{importButton}</div>
+          : slides ? null : <h2>{page === '游戏' ? '游戏示例' : page}</h2>}
         {isLibraryPage && <div className="resource-nav"><div className="pill-tabs">
           <a href="/discover" aria-current={page !== '模板' ? 'page' : undefined}>发现</a><a href="/templates" aria-current={page === '模板' ? 'page' : undefined}>模板</a></div>
           <nav aria-label="资源分类">{['全部','网站','游戏','已保存'].map(name => <a className="quiet" key={name} aria-current={resourceFilter === name ? 'page' : undefined} href={location.pathname+'?filter='+encodeURIComponent(name)}>{name}</a>)}</nav></div>}

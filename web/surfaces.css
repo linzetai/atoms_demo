@@ -152,7 +152,9 @@ body {font-size:14px;line-height:1.5}
 }
 
 .team-portrait {display:block;width:280px;height:49px;object-fit:fill;margin:0 auto 16px}
-.starter-links {display:flex;align-items:center;justify-content:center;gap:8px;margin-top:24px}
+.starter-links {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:24px}
+.library-head h2 {margin:0;min-width:0;overflow-wrap:anywhere}
+.library-head > button {flex-shrink:0}
 .starter-links :is(a,button) {display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;background:var(--paper);border-radius:16px}
 .starter-links :is(a,button):hover {background:var(--selected)}
 .send {border-radius:10px}

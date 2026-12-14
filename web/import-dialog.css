@@ -1,0 +1,53 @@
+.project-import {
+  width: min(464px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(18px, 4vw, 26px);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 20px 72px rgb(0 0 0 / 18%);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.project-import::backdrop {background: rgb(10 12 16 / 42%)}
+.project-import :is(header, footer, [role=status], .import-summary, .import-drop > div) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.project-import header {justify-content: space-between}
+.project-import h2 {font-size: 20px; margin: 0}
+.project-import p {line-height: 1.65; margin: 8px 0 20px; color: var(--muted)}
+.project-import .import-help {margin: 16px 0 0; font-size: 12px}
+.project-import p.error {color: light-dark(#b12f23, #ffa9a0); margin-bottom: 0}
+.project-import .import-drop {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px 8px;
+  border: 1px dashed var(--line);
+  background: var(--canvas);
+  border-radius: 14px;
+}
+.project-import .import-drop.dragging {border-color: var(--accent); background: var(--tint)}
+.project-import .import-drop > svg, .import-summary > svg {color: var(--accent)}
+.project-import .import-summary {border-radius: 12px; background: var(--canvas); padding: 14px}
+.project-import .import-summary small {margin-top: 3px}
+.project-import .import-summary button {margin-left: auto}
+.project-import details {margin: 12px 0 18px; color: var(--muted); font-size: 13px}
+.project-import summary {cursor: pointer}
+.project-import ul {max-height: 124px; overflow: auto; margin: 8px 0; padding-left: 22px; line-height: 1.65}
+.project-import label {display: grid; gap: 6px}
+.project-import label input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.project-import [role=status] {color: var(--accent); margin-top: 14px}
+.project-import [role=status] svg {animation: import-spin 1s linear infinite}
+@keyframes import-spin {to {transform: rotate(360deg)}}
+.project-import footer {margin-top: 20px; justify-content: flex-end}

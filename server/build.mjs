@@ -3,18 +3,16 @@ import {cp, mkdir, readFile, readdir, realpath, rm, stat, symlink} from 'node:fs
 import {basename, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
-import {backendEntry, readBackendSpec} from './backend-spec.mjs'
+import {readBackendSpec} from './backend-spec.mjs'
+import {maxSourceBytes, projectFileKind} from './project-files.mjs'
 import {createBackendRuntime} from './backend-runtime.mjs'
 
 const exec = promisify(execFile)
 export const repo = fileURLToPath(new URL('..', import.meta.url))
 export const scaffold = join(repo, 'scaffold')
-const maxBytes = 192 * 1024
-const editable = /^(?:index\.html|app\.json|src\/(?:[\w-]+\/)*[\w.-]+\.(?:jsx?|tsx?|css|json))$/
-
 export function sourceFile(dir, name) {
-  if (typeof name !== 'string' || name.length > 180 || (name !== backendEntry && !editable.test(name)) || name.includes('..')) {
-    throw new Error('只支持 index.html、app.json、backend/index.mjs 和 src/ 下的应用文件')
+  if (projectFileKind(name) !== 'source') {
+    throw new Error('请选择可编辑的 Web 源文件或 backend/index.mjs')
   }
   return join(dir, name)
 }
@@ -34,7 +32,7 @@ export async function listFiles(dir, prefix = '') {
 
 export async function readSource(dir, name) {
   const path = await realpath(sourceFile(dir, name))
-  if (!path.startsWith(await realpath(dir) + sep) || (await stat(path)).size > maxBytes) {
+  if (!path.startsWith(await realpath(dir) + sep) || (await stat(path)).size > maxSourceBytes) {
     throw new Error('文件超过读取范围')
   }
   return readFile(path, 'utf8')
@@ -42,6 +40,16 @@ export async function readSource(dir, name) {
 
 export async function prepareSource(base, dir) {
   await cp(base ?? scaffold, dir, {recursive: true, filter: path => basename(path) !== 'node_modules' && !systemMetadata(basename(path))})
+}
+
+// Vite bundles module scripts. Classic scripts, additional HTML pages and their
+// relative assets need to retain their original paths on every rebuild.
+async function copyStaticFiles(dir, out) {
+  for (const name of await listFiles(dir)) {
+    if (!projectFileKind(name) || /^(?:backend\/|public\/|index\.html$|app\.json$)/.test(name)) continue
+    if (/\.(?:tsx?|jsx)$/i.test(name)) continue
+    await cp(join(dir, name), join(out, name), {force: false})
+  }
 }
 
 export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {}) {
@@ -88,10 +96,17 @@ export function createBuilder({trusted = false, image = 'atoms-builder:1'} = {})
           }
         }
         await stat(join(out, 'index.html'))
+        const html = await readFile(join(dir, 'index.html'), 'utf8')
+        if (!/<script\b[^>]*\btype\s*=\s*["']?module\b/i.test(html) ||
+            /<script\b(?![^>]*\btype\s*=\s*["']?module\b)[^>]*\bsrc\s*=/i.test(html)) {
+          await copyStaticFiles(dir, out)
+        }
         emit('build', '构建完成')
       } catch (error) {
         signal.throwIfAborted()
-        throw new Error(String(error.stderr || error.message).slice(-4000))
+        const failure = new Error(String(error.stderr || error.message).slice(-4000))
+        failure.buildFailure = error.code === 1 && !error.killed
+        throw failure
       }
     })
     tail = job.catch(() => {})

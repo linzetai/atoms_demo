@@ -40,6 +40,7 @@ export function createRuns(db, config, override, credits) {
   const distDir = id => join(snapshots, id, 'dist')
   const version = id => db.get('SELECT * FROM versions WHERE id=?', id)
 
+  const hasPreview = version => !!version && existsSync(join(distDir(version.source), 'index.html'))
   const hasPresentation=v=>existsSync(join(distDir(v.source),'presentation.pptx'))
   const versionStyle=(v,fallback)=>hasPresentation(v) ? (get(v.source)?.output_style || fallback || 'folio') : null
 
@@ -202,7 +203,7 @@ export function createRuns(db, config, override, credits) {
     }
   }
 
-  return {enqueue, get, event, bus, pump, message, version, sourceDir, distDir, build, hasPresentation, versionStyle,
+  return {enqueue, get, event, bus, pump, message, version, sourceDir, distDir, build, hasPreview, hasPresentation, versionStyle,
     cancel(id) {
       if (['queued','needs_input'].includes(get(id)?.state)) {
         db.tx(() => {

@@ -1,10 +1,10 @@
 import {uuid} from './runs.mjs'
 import {failure} from './http.mjs'
 
-export function registerPublishing(app, {db, project, config}) {
+export function registerPublishing(app, {db, project, config, runs}) {
   app.post('/api/projects/:id/publish', async request => {
     const p = project(request, 'owner')
-    if (!p.draft) throw failure(409, '先生成可用版本')
+    if (!p.draft || !runs.hasPreview(runs.version(p.draft))) throw failure(409, '请先完成构建再发布')
     const slug = p.slug ?? uuid().slice(0, 18)
     db.run('UPDATE projects SET published=draft,slug=? WHERE id=?', slug, p.id)
     return {url: `${config.artifactOrigin}/apps/${slug}/`}

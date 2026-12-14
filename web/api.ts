@@ -3,7 +3,7 @@ export type Credits = {plan:'guest'|'free'|'pro'; available:number; free:number;
 export type Workspace = {id:string; name:string; role:'owner'|'editor'|'viewer'; personal:number;description?:string;avatar?:string|null}
 export type Run = {id: string; created:number; prompt:string; paused:number; input_message:number|null; kind: 'build' | 'plan'; after_run:string|null; state: string; result: string | null; error: string | null; race: string | null; lane: string | null}
 export type Activity = {id: number; created:number; kind: string; text: string}
-export type Version = {presentation?:boolean; presentationTitle?:string; id: string; parent: string | null; label: string; previewUrl: string; privateData:boolean; ticket:string; race: string | null; routes: {label: string; path: string}[]}
+export type Version = {presentation?:boolean; presentationTitle?:string; id: string; parent: string | null; label: string; previewUrl: string | null; privateData:boolean; ticket:string; race: string | null; routes: {label: string; path: string}[]}
 export type ProjectSummary = {id: string; title: string; draft: string | null; published: string | null; created: number; archived:number; favorite?:number;folder?:string|null}
 export type Project = ProjectSummary & {
   deck_style?:string|null;
@@ -18,9 +18,9 @@ export type Selection = {path: string; selector: string; tag: string; text: stri
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'
 
-export async function api<T = unknown>(path: string, body?: object): Promise<T> {
+export async function api<T = unknown>(path: string, body?: object, requestId?: string): Promise<T> {
   const response = await fetch('/api' + path, body === undefined ? undefined : {
-    method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)
+    method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': requestId ?? crypto.randomUUID()}, body: JSON.stringify(body)
   })
   const data = await response.json()
   if (!response.ok) throw new Error(data.error ?? '请求失败')
