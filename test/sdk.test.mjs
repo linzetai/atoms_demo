@@ -69,7 +69,10 @@ test('catalog rights, quote binding, paid, free, developer ledger, earnings conv
     assert.equal(result.statusCode,200,result.body)
     settings.updated=result.json().updated
   }
-  await save({})
+  assert.equal((await call(owner,sdk,{...settings,networkDaily:-1})).statusCode,400)
+  assert.equal((await call(owner,sdk,{...settings,networkDaily:1.5})).statusCode,400)
+  await save({networkDaily:2})
+  assert.equal((await call(owner,sdk)).json().settings.networkDaily,2)
   assert.equal((await quote(guest)).statusCode,401)
   const access=(capability,enabled)=>call(owner,sdk+'/access',{capability,enabled})
   assert.equal((await access('function/read',false)).statusCode,200)
@@ -82,6 +85,7 @@ test('catalog rights, quote binding, paid, free, developer ledger, earnings conv
   assert.equal((await note()).statusCode,200)
   const stale=(await quote(user)).json().token
   await save({guestDaily:1})
+  assert.equal((await call(guest,endpointPath,{action:'status'})).json().networkDaily,2)
   assert.equal((await invoke(user,stale)).statusCode,409)
   t.mock.method(global,'fetch',async(url,options)=>{
     assert.equal(url.href,endpoint+'/chat/completions')

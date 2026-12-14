@@ -9,10 +9,13 @@ export const sdkFiles = ['client.mjs','server.mjs','index.d.ts','SKILL.md'].map(
 ])
 export const sdkGuide = sdkFiles.at(-1)[1].toString('utf8')
 
+const networkLimit=(db,project)=>db.get('SELECT networkDaily FROM app_guest_limits WHERE project=?',project)?.networkDaily??0
+
 export function setupSDK(db,runs,config) {
   db.run(`CREATE TABLE IF NOT EXISTS app_settings(project TEXT PRIMARY KEY,model TEXT NOT NULL,
     enabled INTEGER NOT NULL, guestDaily INTEGER NOT NULL, dailyLimit REAL NOT NULL, accepted INTEGER NOT NULL,
     updated INTEGER NOT NULL,actor TEXT NOT NULL)`)
+  db.run('CREATE TABLE IF NOT EXISTS app_guest_limits(project TEXT PRIMARY KEY,networkDaily INTEGER NOT NULL)')
   db.run(`CREATE TABLE IF NOT EXISTS app_prices(project TEXT NOT NULL,operation TEXT NOT NULL,
     price INTEGER NOT NULL CHECK(price BETWEEN 0 AND 100),PRIMARY KEY(project,operation))`)
   db.run(`CREATE TABLE IF NOT EXISTS app_model_usage(
@@ -34,7 +37,7 @@ export function setupSDK(db,runs,config) {
     for (const row of db.all('SELECT operation,price FROM app_prices WHERE project=?',project)) {
       if(metered.includes(row.operation))prices[row.operation]=row.price
     }
-    return {...spec,metered,prices,guestDaily:prefs?.guestDaily??defaults.guestDaily??0,updated:prefs?.updated??0}
+    return {...spec,metered,prices,networkDaily:networkLimit(db,project),guestDaily:prefs?.guestDaily??defaults.guestDaily??0,updated:prefs?.updated??0}
   }
   return catalog
 }
@@ -71,6 +74,7 @@ export function registerSDK(app,{db,runs,project,config,credits}) {
     const c=catalog.current()
     const settings=db.get('SELECT model,enabled,guestDaily,dailyLimit,updated,accepted FROM app_settings WHERE project=?',p.id)??
       {model:c.defaultId,enabled:1,guestDaily:c.guestDaily??0,dailyLimit:c.dailyLimit??0,updated:0,accepted:0}
+    settings.networkDaily=networkLimit(db,p.id)
     const spent=db.get("SELECT round(coalesce(sum(free+pro),0),6) AS n FROM credit_uses WHERE project=? AND kind='sdk_model' AND state IN ('reserved','charged') AND created>=?",p.id,dayStart()).n
     const rows=db.all(`SELECT m.environment,m.operation,m.model,m.provider,count(*) AS calls,count(m.total) AS measured,
         sum(m.prompt) AS prompt,sum(m.completion) AS completion,sum(m.total) AS tokens,
@@ -102,11 +106,12 @@ export function registerSDK(app,{db,runs,project,config,credits}) {
   app.post('/api/projects/:id/sdk',async request=>{
     const p=project(request,'owner')
     if(!p.workspace||!request.account)throw failure(403,'请先登录并将项目保存到工作区')
-    const {prices,model,enabled,guestDaily,dailyLimit,updated,revision,accepted}=request.body??{}
+    const {prices,model,enabled,guestDaily,networkDaily,dailyLimit,updated,revision,accepted}=request.body??{}
     const {actions}=await definitions(p)
     const valid=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max
     if(!actions.length||!prices||Object.keys(prices).length!==actions.length||actions.some(({name})=>!valid(prices[name],0,100))||
-      typeof enabled!=='boolean'||!valid(guestDaily,0,100)||!Number.isFinite(dailyLimit)||dailyLimit<.01||dailyLimit>10000||
+      typeof enabled!=='boolean'||!valid(guestDaily,0,100)||
+      (networkDaily!==undefined&&!valid(networkDaily,0,10000))||!Number.isFinite(dailyLimit)||dailyLimit<.01||dailyLimit>10000||
       Math.round(dailyLimit*100)/100!==dailyLimit)throw failure(400,'请检查各函数价格、访客额度和每日预算')
     return db.tx(()=>{
       const current=project(request,'owner')
@@ -119,6 +124,7 @@ export function registerSDK(app,{db,runs,project,config,credits}) {
       const now=Math.max(Date.now(),prior+1)
       db.run('INSERT OR REPLACE INTO app_settings VALUES(?,?,?,?,?,?,?,?)',p.id,model,+enabled,guestDaily,dailyLimit,
         Number(c.enabled&&enabled&&accepted===true),now,request.owner)
+      if(networkDaily!==undefined)db.run('INSERT OR REPLACE INTO app_guest_limits(project,networkDaily) VALUES(?,?)',p.id,networkDaily)
       for(const {name} of actions)db.run('INSERT OR REPLACE INTO app_prices VALUES(?,?,?)',p.id,name,prices[name])
       return {updated:now}
     })

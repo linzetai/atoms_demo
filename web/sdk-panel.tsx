@@ -4,7 +4,7 @@ import './sdk.css'
 
 type FunctionPrice={name:string;draft:number|null;live:number|null}
 type Usage={operation:string;environment:string;model:string;provider:string;calls:number;measured:number;prompt:number|null;completion:number|null;tokens:number|null;estimate:number|null;charged:number;cost:number;earnings:number;cacheRead:number;cacheWrite:number}
-type Settings={model:string;enabled:number;dailyLimit:number;guestDaily:number;updated:number;accepted:number}
+type Settings={model:string;enabled:number;dailyLimit:number;guestDaily:number;networkDaily:number;updated:number;accepted:number}
 const labels={input:'普通输入',output:'输出',read:'缓存读取',write:'缓存写入'}
 type Rate=keyof typeof labels
 type SDK={paused:string[];actions:FunctionPrice[];rows:Usage[];registered:boolean;spent:number;available:number;share:number;billing:boolean;revision:number;
@@ -96,8 +96,13 @@ export function SDKPanel({project}:{project:Project}){
             </div>
             <small>公开应用每次有效付费分成 {value(prices[a.name]*info.share/100)} 积分</small>
           </article>)}
-          <label>访客每天免费 <input type="number" min={0} max={100} required value={Number.isFinite(settings.guestDaily)?settings.guestDaily:''} onChange={e=>edit({guestDaily:e.target.valueAsNumber})}/> 次</label>
-          <p>各函数共享访客额度，0 表示仅限登录用户。每日北京时间零点重置。正式计费时，免费调用也消耗开发者的模型预算。</p>
+          <h3>访客免费额度</h3>
+          <div className="sdk-grid">
+            <label>每个浏览器每天（次）<input type="number" min={0} max={100} required value={Number.isFinite(settings.guestDaily)?settings.guestDaily:''} onChange={e=>edit({guestDaily:e.target.valueAsNumber})}/></label>
+            <label>同一公网 IP 每天合计（次）<input type="number" min={0} max={10000} required value={Number.isFinite(settings.networkDaily)?settings.networkDaily:''} onChange={e=>edit({networkDaily:e.target.valueAsNumber})}/></label>
+          </div>
+          <p>浏览器额度填 0 仅允许登录后使用。IP 额度填 0 关闭网络限制。共用同一公网 IP 的访客共享 IP 额度，任一额度用完后均需登录。</p>
+          <p>所有函数共享额度，按北京时间零点重置。免费调用也会消耗开发者模型预算。</p>
           {owner&&<button className="primary" disabled={!model}>保存应用配置</button>}
         </fieldset>
       </form>

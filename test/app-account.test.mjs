@@ -5,8 +5,9 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createPlatform} from '../server/api.mjs'
 import {registerPublishing} from '../server/publishing.mjs'
+import {clientAddress} from '../server/guest-policy.mjs'
 
-test('AI 仅结算成功调用，访客额度、个人积分与云端记录相互隔离',async t=>{
+async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(),'forma-account-app-'))
   const origin = 'http://localhost:3400'
   const {app,artifact,db} = await createPlatform({root,fixture:true,platformOrigin:origin,artifactOrigin:'http://localhost:3401'},{
@@ -35,6 +36,11 @@ test('AI 仅结算成功调用，访客额度、个人积分与云端记录相�
   const note = (payload,cookie)=>post('app-data'+base.slice(0,-1),{collection:'notes',...payload},cookie)
   const quote = (input,cookie)=>account({action:'quote',operation:'read',input},cookie)
   const invoke = (token,input,cookie)=>account({action:'invoke',token,operation:'read',input},cookie)
+  return {app,artifact,db,origin,guest,post,base,id,account,note,quote,invoke}
+}
+
+test('AI 仅结算成功调用，访客额度、个人积分与云端记录相互隔离',async t=>{
+  const {app,artifact,guest,post,base,account,note,quote,invoke}=await fixture(t)
   assert.equal((await artifact.inject({url:base+'_backend/read',method:'POST',payload:{input:{}}})).statusCode,403)
   assert.equal((await note({action:'list'})).statusCode,401)
   assert.equal((await account({action:'status'})).json().freeRemaining,1)
@@ -67,4 +73,53 @@ test('AI 仅结算成功调用，访客额度、个人积分与云端记录相�
   assert.equal((await note({action:'create',key:'test-record-123',fields:{note:'personal'}},user)).statusCode,200)
   assert.equal((await note({action:'list'},user)).json()[0].note,'personal')
   assert.deepEqual((await note({action:'list'},second)).json(),[])
+})
+
+test('only use the last hop from the local HTTPS reverse proxy and normalize IPv6',()=>{
+  const ip=(remoteAddress,forwarded,platformOrigin='https://example.org')=>clientAddress({
+    raw:{socket:{remoteAddress}},headers:{'x-forwarded-for':forwarded}
+  },{platformOrigin})
+  assert.equal(ip('203.0.113.1','192.0.2.1'),'203.0.113.1')
+  assert.equal(ip('127.0.0.1','192.0.2.1, 203.0.113.1'),'203.0.113.1')
+  assert.equal(ip('127.0.0.1','192.0.2.1','http://localhost'),'127.0.0.1')
+  assert.equal(ip('::1','2001:db8:0:0::1'),'2001:db8::1')
+  assert.equal(ip('::ffff:127.0.0.1','::ffff:203.0.113.1'),'203.0.113.1')
+  assert.equal(ip('::1','192.0.2.1, invalid'),'::1')
+})
+
+test('guest quota shares a public IP across browsers, reserves atomically and resets at Beijing midnight',async t=>{
+  const {db,id,origin,app,base,guest}=await fixture(t)
+  db.run('INSERT INTO app_guest_limits VALUES(?,?)',id,1)
+  const nextBrowser=async()=>(await app.inject('/api/home')).headers['set-cookie'].split(';')[0]
+  const second=await nextBrowser(), third=await nextBrowser()
+  const addr='203.0.113.2', other='203.0.113.3'
+  const send=(cookie,remoteAddress,action,token,input={})=>app.inject({
+    url:'/api/app-account'+base.slice(0,-1),payload:{action,operation:'read',token,input},method:'POST',
+    remoteAddress,headers:{cookie,origin,'x-forwarded-for':cookie===guest?'192.0.2.5':'192.0.2.6'}
+  })
+  const status=async (cookie,ip)=>(await send(cookie,ip,'status')).json()
+  const quote=async (cookie,ip,input)=>(await send(cookie,ip,'quote',undefined,input)).json().token
+  const late=Date.parse('2026-01-01T15:59:59Z')
+  const now=t.mock.method(Date,'now',()=>late)
+  const fail={fail:true}
+  assert.equal((await send(guest,addr,'invoke',await quote(guest,addr,fail),fail)).statusCode,424)
+  const tickets=await Promise.all([quote(guest,addr),quote(second,addr)])
+  assert.ok(tickets.every(Boolean))
+  assert.equal((await send(guest,other,'invoke',tickets[0])).statusCode,409)
+  const replies=await Promise.all([guest,second].map((cookie,i)=>send(cookie,addr,'invoke',tickets[i])))
+  assert.deepEqual(replies.map(r=>r.statusCode).sort(),[200,429])
+  const winner=[guest,second][replies.findIndex(r=>r.statusCode===200)]
+  const record=db.get('SELECT * FROM app_free_uses')
+  assert.match(record.network,/^[a-f0-9]{64}$/)
+  assert.equal(JSON.stringify(record).includes(addr),false)
+  assert.equal((await status(third,addr)).freeRemaining,0)
+  assert.match((await status(third,addr)).guestReason,/公网 IP/)
+  assert.equal((await send(third,addr,'quote')).statusCode,401)
+  assert.equal((await status(winner,other)).freeRemaining,0)
+  assert.equal((await status(third,other)).freeRemaining,1)
+  now.mock.mockImplementation(()=>late+1000)
+  assert.equal((await status(winner,addr)).freeRemaining,1)
+  assert.equal((await send(winner,addr,'invoke',await quote(winner,addr))).statusCode,200)
+  assert.notEqual(db.get('SELECT network FROM app_free_uses ORDER BY day DESC').network,record.network)
+  assert.equal(db.get('SELECT count(*) AS n FROM app_guest_keys').n,1)
 })

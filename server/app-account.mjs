@@ -1,3 +1,4 @@
+import {setupGuestUsage,clientAddress,networkKey,guestStatus} from './guest-policy.mjs'
 import {dayStart} from './model-catalog.mjs'
 import {randomUUID} from 'node:crypto'
 import {digest} from './accounts.mjs'
@@ -13,11 +14,9 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
   const runtime = override?.appRuntime ?? createBackendRuntime({image:config.image})
   const model = override?.appModel ?? createModelGateway(db,config)
   const quotes = new Map()
-  db.run('CREATE TABLE IF NOT EXISTS app_free_uses (id TEXT PRIMARY KEY,day INTEGER,project TEXT,visitor TEXT,state TEXT,created INTEGER)')
-  db.run('CREATE INDEX IF NOT EXISTS app_free_scope ON app_free_uses(project,day,visitor)')
+  setupGuestUsage(db)
   // A restart interrupts workers. Never bill abandoned reservations.
   db.run("UPDATE credit_uses SET state='released',settled=? WHERE kind IN ('app_ai','sdk_model') AND state='reserved'",Date.now())
-  db.run("DELETE FROM app_free_uses WHERE state='reserved'")
   app.post('/api/app-account/:scope/:key',async (request,reply) => {
     const version = appVersion(request,db,runs,preview)
     const {backend,accountNames} = await manifest(runs,version)
@@ -28,20 +27,22 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
     const now = Date.now()
     const day = dayFor(now)
     const guestAllowance=backend?.guestDaily??0
-    const remaining = () => Math.max(0,guestAllowance-db.get(
-      'SELECT count(*) AS n FROM app_free_uses WHERE project=? AND day=? AND visitor=?',version.project,day,visitor).n)
+    const networkDaily = backend?.networkDaily ?? 0
+    const network = !loggedIn && guestAllowance && networkDaily
+      ? networkKey(db,day,version.project,clientAddress(request,config)) : null
+    const allowance = () => guestStatus(db,version.project,day,visitor,network,guestAllowance,networkDaily)
     const prices=backend?.prices??{}
     const selected=operation??backend?.metered?.[0]
     const cost=Object.hasOwn(prices,selected)?prices[selected]:0
     const status = {loggedIn,display:request.account?.display ?? '',cost,prices,guestDaily:guestAllowance,
-      freeRemaining:loggedIn ? 0 : remaining(),available:loggedIn ? credits.accountBalance(request) : 0}
+      networkDaily,...(loggedIn ? {freeRemaining:0} : allowance()),available:loggedIn ? credits.accountBalance(request) : 0}
     if (action === 'status') return status
     if (!backend?.metered?.includes(operation)) throw failure(400,'应用未声明此计费操作')
     if(runs.paused(version.project,'function/'+operation))throw failure(409,'开发者已暂停此云函数')
     const plan=config.catalog.resolve(version.project)
-    const binding = digest(JSON.stringify([request.owner,request.session,version.id,operation,input,day,status.cost,backend.updated,plan.revision]))
+    const binding = digest(JSON.stringify([request.owner,request.session,version.id,operation,input,day,network,status.cost,backend.updated,plan.revision]))
     if (action === 'quote') {
-      if (!loggedIn && !remaining()) throw failure(401,'今天的免费次数已用完，请登录 Forma 继续')
+      if (!loggedIn && !status.freeRemaining) throw failure(401,status.guestReason)
       if (loggedIn && status.available < status.cost) throw failure(402,'Forma 个人积分不足')
       for (const [key,item] of quotes) if (item.until < now) quotes.delete(key)
       if (quotes.size >= 2000) throw failure(429,'请求过多，请稍后重试')
@@ -55,9 +56,10 @@ export function registerAppAccount(app,{db,runs,preview,config,credits,override}
     quotes.delete(token)
     db.tx(()=>{
       if (loggedIn) return cost&&credits.reserve(request,{id:version.project},'app_ai',token,null,cost)
-      if (!remaining()) throw failure(429,'今日免费次数已用完')
+      const check = allowance()
+      if (!check.freeRemaining) throw failure(429,check.guestReason)
       db.run('DELETE FROM app_free_uses WHERE day<?',day-1)
-      db.run("INSERT INTO app_free_uses VALUES(?,?,?,?,'reserved',?)",token,day,version.project,visitor,now)
+      db.run("INSERT INTO app_free_uses(id,day,project,visitor,state,created,network) VALUES(?,?,?,?,'reserved',?,?)",token,day,version.project,visitor,now,network)
     })
     const controller = new AbortController()
     const abort = () => controller.abort()

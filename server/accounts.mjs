@@ -1,6 +1,7 @@
 import {createHash, randomBytes, scrypt as derive, timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
 import {failure, input} from './http.mjs'
+import {clientAddress} from './guest-policy.mjs'
 import {uuid} from './runs.mjs'
 
 const scrypt = promisify(derive)
@@ -43,7 +44,7 @@ export function registerAccounts(app, db, config) {
   const throttle = request => {
     const now = Date.now()
     for (const [key, item] of attempts) if (item.until <= now) attempts.delete(key)
-    const key = request.ip
+    const key = clientAddress(request,config)
     const item = attempts.get(key) ?? {count:0, until: now + 60_000}
     if (item.count >= 12 || (attempts.size >= 4096 && !attempts.has(key))) throw failure(429, '尝试次数过多，请稍后重试')
     item.count++
