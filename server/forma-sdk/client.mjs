@@ -7,6 +7,8 @@ export const forma={
   functions:{call:(...args)=>createClient().functions.call(...args)},
   account:{
     status:operation=>createClient().account.status(operation),
+    logout:()=>createClient().account.logout(),
+    switchAccount:()=>createClient().account.switchAccount(),
     login:()=>createClient().account.login()
   },
   data:Object.fromEntries(['create','list','update','delete'].map(name=>[name,(...args)=>createClient().data[name](...args)]))

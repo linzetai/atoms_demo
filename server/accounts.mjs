@@ -11,6 +11,15 @@ export const secret = () => randomBytes(32).toString('base64url')
 const tokenPattern = /^[\w-]{43}$/
 const guestPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
+// The parent can bind requests to a specific session without passing identifiers to an app.
+const sessionTag = session => digest('app-view/'+session)
+export const viewSession = request => request.account ? sessionTag(request.session) : 'guest'
+
+export function checkViewSession(request) {
+  const expected = request.body?.sessionScope
+  if (expected !== undefined && expected !== viewSession(request)) throw failure(412,'登录状态已变化，请刷新页面')
+}
+
 export function validateAvatar(avatar) {
   if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 32000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(avatar))) throw failure(400, '头像格式无效')
 }
@@ -80,7 +89,7 @@ export function registerAccounts(app, db, config) {
     db.run('DELETE FROM sessions WHERE id=? OR expires<=?', request.session, Date.now())
     db.run('INSERT INTO sessions VALUES(?,?,?)', digest(token), id, Date.now() + 30 * day)
     reply.setCookie('forma_session', token, {...cookie,maxAge:30 * 86400})
-    return profile(id)
+    return {account:profile(id),sessionScope:sessionTag(digest(token))}
   }
   app.get('/api/session', async request => ({
     account:request.account, workspace:request.workspace, claimable: guestCount(request.guest)
@@ -97,7 +106,7 @@ export function registerAccounts(app, db, config) {
       db.run('INSERT INTO accounts(id,email,password,recovery,display) VALUES(?,?,?,?,?)', id,email,credential,digest(recovery),display)
       db.run('INSERT INTO workspaces(id,owner,name,personal) VALUES(?,?,?,1)', uuid(), id, '个人工作区')
     })
-    return {account:start(request, reply, id), recovery}
+    return {...start(request, reply, id), recovery}
   })
   app.post('/api/session/login', async (request, reply) => {
     throttle(request)
@@ -105,7 +114,8 @@ export function registerAccounts(app, db, config) {
     const row = db.get('SELECT id,password FROM accounts WHERE email=?', email)
     const check = await hash(password(request.body?.password), row?.password.split(':')[0])
     if (!row || !timingSafeEqual(Buffer.from(check), Buffer.from(row.password))) throw failure(401, '邮箱或密码有误')
-    return {account:start(request, reply, row.id)}
+    checkViewSession(request)
+    return start(request, reply, row.id)
   })
   app.post('/api/session/reset', async (request, reply) => {
     throttle(request)
@@ -124,6 +134,7 @@ export function registerAccounts(app, db, config) {
     return {recovery:next}
   })
   app.post('/api/session/logout', async (request, reply) => {
+    checkViewSession(request)
     db.run('DELETE FROM sessions WHERE id=?', request.session)
     reply.clearCookie('forma_session', cookie)
     return {ok:true}

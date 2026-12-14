@@ -1,8 +1,9 @@
 import {failure} from './http.mjs'
-import {digest} from './accounts.mjs'
+import {digest,checkViewSession} from './accounts.mjs'
 import {manifest} from './artifacts.mjs'
 
 export function appVersion(request,db,runs,preview) {
+  checkViewSession(request)
   const {scope,key} = request.params
   const live = scope === 'apps'
   const version = live

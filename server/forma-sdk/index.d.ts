@@ -2,6 +2,8 @@ export interface FormaClient {
   account:{
     status(operation?:string):Promise<{loggedIn:boolean;display:string;available:number;freeRemaining:number;guestDaily:number;networkDaily:number;guestReason?:string;cost:number;prices:Record<string,number>}>
     login():Promise<boolean>
+    logout():Promise<boolean>
+    switchAccount():Promise<boolean>
   }
   functions:{call<T=unknown>(name:string,input?:unknown,options?:{signal?:AbortSignal}):Promise<T>}
   data:{

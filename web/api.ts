@@ -18,12 +18,27 @@ export type Selection = {path: string; selector: string; tag: string; text: stri
 export type RecordItem = {id: number; environment: string; collection: string; value: Record<string, string | boolean | number>}
 export const inProgress = (run: Run) => run.state === 'queued' || run.state === 'running'
 
+// A random change notification synchronizes tabs without sharing session tokens or profile data.
+const accountChange = 'forma:session-change'
+export function syncSessionTabs() {
+  let revision: string|null
+  try {revision=localStorage.getItem(accountChange)} catch {return}
+  addEventListener('storage',e=>{if(e.key===accountChange)location.reload()})
+  addEventListener('pageshow',e=>{
+    if (e.persisted && localStorage.getItem(accountChange)!==revision) location.reload()
+  })
+}
+
 export async function api<T = unknown>(path: string, body?: object, requestId?: string): Promise<T> {
   const response = await fetch('/api' + path, body === undefined ? undefined : {
     method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': requestId ?? crypto.randomUUID()}, body: JSON.stringify(body)
   })
   const data = await response.json()
+  if (response.status===412 && body && 'sessionScope' in body) location.reload()
   if (!response.ok) throw new Error(data.error ?? '请求失败')
+  if (['/session/login','/session/register','/session/reset','/session/logout'].includes(path)) {
+    try {localStorage.setItem(accountChange,crypto.randomUUID())} catch { /* Storage may be disabled. */ }
+  }
   return data as T
 }
 

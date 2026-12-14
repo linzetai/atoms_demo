@@ -92,7 +92,7 @@ const bridge = `
     if (parent === window) return Promise.reject(new Error('请通过应用入口打开'));
     const channel = new MessageChannel();
     return new Promise((resolve,reject) => {
-      const timeout = setTimeout(() => {channel.port1.close();reject(new Error('数据请求超时'));},action==='invoke'||action==='login'?180000:15000);
+      const timeout = setTimeout(() => {channel.port1.close();reject(new Error('数据请求超时'));},['invoke','login','logout','switchAccount'].includes(action)?180000:15000);
       channel.port1.onmessage = event => {
         clearTimeout(timeout);channel.port1.close();
         if (event.data.error) reject(new Error(event.data.error));
@@ -104,9 +104,11 @@ const bridge = `
   if (meta.account) {
     window.atomsAccount = Object.freeze({
       status:operation=>data('status',operation),
+      logout:()=>data('logout'),
+      switchAccount:()=>data('switchAccount'),
       async login(){
         const result = await data('login');
-        dispatchEvent(new Event('forma:account'));
+        if (result) dispatchEvent(new Event('forma:account'));
         return result;
       }
     });
@@ -148,6 +150,8 @@ const bridge = `
     version:1, data:window.atomsData, functions:window.atomsBackend ?? {call:()=>Promise.reject(new Error('请先声明后端函数'))},
     account:window.atomsAccount ?? {
       status:()=>Promise.reject(new Error('请在 app.json 声明 account 集合或计费函数')),
+      logout:()=>Promise.reject(new Error('应用未接入 Forma 账户')),
+      switchAccount:()=>Promise.reject(new Error('应用未接入 Forma 账户')),
       login:()=>Promise.reject(new Error('应用未接入 Forma 账户'))
     }
   });

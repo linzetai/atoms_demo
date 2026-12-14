@@ -2,6 +2,7 @@ import {ModelAdmin} from './model-admin'
 import {applyTheme} from './theme'
 import {useEffect,useState, type FormEvent} from 'react'
 import {ChartNoAxesColumn,ChevronLeft,CircleUserRound,Cloud,CreditCard,Database,Gem,Heart,Plug,SlidersHorizontal,Users} from 'lucide-react'
+import {promptAccount} from './account-bridge'
 import {AccountDetails,AccountRow} from './account-details'
 import {Billing,CloudSettings,Connectors,StorageDetails} from './settings-usage'
 import {useCompact} from './mobile'
@@ -114,6 +115,18 @@ export function Settings({home}: {home?: Home}) {
         <AccountRow title="默认构建模式" hint="选择新项目开始时使用的模式"><select aria-label="默认构建模式" name="mode" defaultValue={account.mode}><option value="build">构建</option><option value="plan">计划</option></select></AccountRow>
         <button className="primary" disabled={pending}>保存设置</button>
       </form>}
+      {section==='account' && <section className="settings-panel">
+        <h2>登录管理</h2>
+        <p>适用于当前浏览器中的 Forma 和已打开的应用。</p>
+        <div className="settings-actions">
+          <button disabled={pending} onClick={()=>void perform(async()=>{
+            if(await promptAccount('switchAccount'))location.reload()
+          })}>切换账号</button>
+          <button disabled={pending} onClick={()=>void perform(async()=>{
+            if(await promptAccount('logout')){applyTheme('system');location.assign('/')}
+          })}>退出登录</button>
+        </div>
+      </section>}
       {section !== 'preferences' && claimable > 0 && <section className="settings-panel"><h2>认领本浏览器的项目</h2>
         <p>把 {claimable} 个访客项目加入个人工作区。</p>
         <button className="primary" disabled={pending} onClick={() => void perform(async () => {

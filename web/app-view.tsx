@@ -1,60 +1,39 @@
 import {useEffect,useRef,useState} from 'react'
 import {api} from './api'
-import {createRoot} from 'react-dom/client'
-import './account-bridge.css'
+import {promptAccount} from './account-bridge'
 
-function AccountPrompt({finish}:{finish:(ok:boolean)=>void}) {
-  const [error,setError] = useState('')
-  const [busy,setBusy] = useState(false)
-  return <form onSubmit={async e=>{
-    e.preventDefault()
-    if (busy) return
-    const data = new FormData(e.currentTarget)
-    setBusy(true)
-    try {
-      await api('/session/login',{email:data.get('email'),password:data.get('password')})
-      finish(true)
-    } catch(error) {
-      setError((error as Error).message)
-      setBusy(false)
-    }
-  }}>
-    <h2>登录 Forma</h2>
-    <p>登录后可同步应用记录。每次付费解读都会单独确认。</p>
-    <label>邮箱<input type="email" name="email" required autoComplete="username"/></label>
-    <label>密码<input type="password" name="password" required autoComplete="current-password"/></label>
-    {error && <p role="alert">{error}</p>}
-    <a href="/settings#account" target="_blank" rel="noreferrer">注册或找回密码</a>
-    <footer><button type="button" disabled={busy} onClick={()=>finish(false)}>取消</button>
-      <button className="primary" disabled={busy}>登录</button></footer>
-  </form>
-}
+type View = {artifactOrigin:string;sessionScope:string}
 
-function login() {
-  if (document.querySelector('.forma-auth')) throw new Error('请先完成当前登录')
-  return new Promise<boolean>(resolve=>{
-    const modal = document.createElement('dialog')
-    modal.className='forma-auth'
-    document.body.append(modal)
-    const root = createRoot(modal)
-    modal.onclose=()=>{root.unmount();modal.remove();resolve(modal.returnValue==='ok')}
-    root.render(<AccountPrompt finish={ok=>modal.close(ok?'ok':'cancel')}/>)
-    modal.showModal()
-  })
-}
-
-export function useDataBridge(frame:React.RefObject<HTMLIFrameElement|null>, scope:string, key:string, ticket?:string) {
+export function useDataBridge(frame:React.RefObject<HTMLIFrameElement|null>, scope:string, key:string, ticket?:string, initialScope?:string) {
   useEffect(() => {
+    let session = initialScope ? Promise.resolve(initialScope) : undefined
+    let closed = false
     const handle = async (event:MessageEvent) => {
-      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
+      if (closed || !frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
         event.data?.type !== 'forma:data' || !event.ports[0]) return
       const port = event.ports[0]
       try {
         const {action,collection,fields,id,key:nonce,version} = event.data
         const url = '/app-account/'+scope+'/'+key
-        const target = {ticket,version}
-        if (action === 'login') {
-          port.postMessage({result:await login()})
+        session ??= api<View>('/app-view').then(view=>view.sessionScope).catch(error=>{
+          session=undefined
+          throw error
+        })
+        const sessionScope = await session
+        const target = {ticket,version,sessionScope}
+        if (action === 'login' || action === 'switchAccount' || action === 'logout') {
+          const guest = sessionScope === 'guest'
+          if (action === 'logout' && guest) return port.postMessage({result:false})
+          const mode = guest ? 'login' : action === 'logout' ? 'logout' : 'switchAccount'
+          const next = await promptAccount(mode,sessionScope)
+          if (next && guest) session = Promise.resolve(next)
+          port.postMessage({result:!!next})
+          if (next && !guest) {
+            // Discard all application state, including hidden views and pending saves.
+            closed = true
+            frame.current?.remove()
+            location.reload()
+          }
         } else if (action === 'status') {
           port.postMessage({result:await api(url,{action,operation:collection,...target})})
         } else if (action === 'invoke') {
@@ -74,15 +53,15 @@ export function useDataBridge(frame:React.RefObject<HTMLIFrameElement|null>, sco
       finally {port.close()}
     }
     addEventListener('message',handle)
-    return () => removeEventListener('message',handle)
-  },[frame,scope,key,ticket])
+    return () => {closed=true;removeEventListener('message',handle)}
+  },[frame,scope,key,ticket,initialScope])
 }
 
 export function AppView() {
-  const [origin,setOrigin] = useState('')
+  const [view,setView] = useState<View>()
   const [error,setError] = useState('')
   useEffect(() => {
-    void api<{artifactOrigin:string}>('/app-view').then(result => setOrigin(result.artifactOrigin))
+    void api<View>('/app-view').then(setView)
       .catch(e => setError(e.message))
   }, [])
   const frame = useRef<HTMLIFrameElement>(null)
@@ -90,11 +69,11 @@ export function AppView() {
   const scope = query.get('scope') ?? ''
   const key = query.get('key') ?? ''
   const ticket = query.get('ticket') ?? ''
-  useDataBridge(frame,scope,key,ticket)
+  useDataBridge(frame,scope,key,ticket,view?.sessionScope)
   if (!['preview','apps'].includes(scope) || !/^[a-f0-9-]+$/.test(key) ||
     (scope === 'preview' && !/^[a-f0-9]{64}\.[\w-]{32}$/.test(ticket))) return <p>应用地址无效</p>
   if (error) return <p role="alert">{error}</p>
-  if (!origin) return <p>正在打开应用…</p>
-  const base = origin + '/' + scope + '/' + key + '/' + (scope === 'preview' ? ticket + '/' : '')
+  if (!view) return <p>正在打开应用…</p>
+  const base = view.artifactOrigin + '/' + scope + '/' + key + '/' + (scope === 'preview' ? ticket + '/' : '')
   return <iframe className="public-app" title="应用" ref={frame} sandbox="allow-scripts allow-forms" src={base + '?frame=1' + location.hash}/>
 }

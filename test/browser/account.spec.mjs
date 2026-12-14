@@ -63,3 +63,37 @@ for (const width of [1440,390]) {
     expect((await (await page.request.get('/api/home')).json()).account).toBeNull()
   })
 }
+
+test('在账户设置切换账号，取消退出并跨标签页退出',async({page},testInfo)=>{
+  const origin=testInfo.project.use.baseURL
+  const register=async handle=>{
+    const data={display:handle,email:handle+'@example.test',password:'account-switch-test'}
+    const result=await page.request.post('/api/session/register',{headers:{origin},data})
+    expect(result.ok()).toBeTruthy()
+    return data
+  }
+  const a=await register('switch-first')
+  const b=await register('switch-second')
+  const other=await page.context().newPage()
+  await Promise.all([page,other].map(async tab=>{
+    await tab.goto('/settings#account')
+    await expect(tab.getByRole('button',{name:'修改用户名'})).toHaveText(b.display)
+  }))
+  const modal=page.locator('dialog.forma-auth')
+  await page.getByRole('button',{name:'切换账号'}).click()
+  await modal.getByLabel('邮箱').fill(a.email)
+  await modal.getByLabel('密码').fill('incorrect-password')
+  await modal.getByRole('button',{name:'登录并切换'}).click()
+  await expect(modal.getByRole('alert')).toHaveText('邮箱或密码有误')
+  expect((await (await page.request.get('/api/home')).json()).account.email).toBe(b.email)
+  await modal.getByLabel('密码').fill(a.password)
+  await modal.getByRole('button',{name:'登录并切换'}).click()
+  for (const tab of [page,other]) await expect(tab.getByRole('button',{name:'修改用户名'})).toHaveText(a.display)
+  await page.getByRole('button',{name:'退出登录'}).click()
+  await modal.getByRole('button',{name:'取消'}).click()
+  await expect(modal).toHaveCount(0)
+  await page.getByRole('button',{name:'退出登录'}).click()
+  await modal.getByRole('button',{name:'确认退出'}).click()
+  await expect(other.getByRole('heading',{name:'登录 Forma'})).toBeVisible()
+  expect((await (await page.request.get('/api/home')).json()).account).toBeNull()
+})

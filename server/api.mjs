@@ -10,7 +10,7 @@ import {slideTheme} from './slides/deck.mjs'
 import {registerAssets} from './project-assets.mjs'
 import {registerProjectImport} from './project-import.mjs'
 import {registerFolders} from './folders.mjs'
-import {registerAccounts} from './accounts.mjs'
+import {registerAccounts,viewSession} from './accounts.mjs'
 import {projectRole, registerWorkspaces} from './workspaces.mjs'
 import {registerSDK,setupSDK} from './sdk.mjs'
 import {registerAppAccount} from './app-account.mjs'
@@ -119,7 +119,7 @@ export async function createPlatform(config, override, plugins = []) {
   }
 
   app.get('/api/health', async () => ({ok: true}))
-  app.get('/api/app-view', async () => ({artifactOrigin:config.artifactOrigin}))
+  app.get('/api/app-view', async request => ({artifactOrigin:config.artifactOrigin,sessionScope:viewSession(request)}))
   app.post('/api/projects/:id/favorite', async request => {
     const p = project(request, 'viewer')
     if (typeof request.body?.saved !== 'boolean') throw failure(400, '请选择收藏状态')

@@ -8,3 +8,7 @@
 .forma-auth input{width:100%;padding:11px 13px;border:1px solid #d7d8df;border-radius:9px;color:#111;background:white;font-size:16px}
 .forma-auth footer{display:flex;justify-content:flex-end;gap:16px}
 .forma-auth a{color:#5a4ecb}
+
+.forma-auth{color-scheme:light}
+.forma-auth footer button{min-height:44px;min-width:60px}
+.forma-auth input:focus{outline:2px solid #6966df;outline-offset:1px}

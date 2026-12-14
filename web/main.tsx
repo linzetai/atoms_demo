@@ -3,7 +3,7 @@ import {useCallback, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft, ArrowUp, ArrowUpRight, Boxes, FolderOpen, House, Library, PanelLeftClose, PanelLeftOpen, Menu, X, Plus, Star, Bookmark, Gamepad2, Presentation, Copy, ExternalLink, ChevronRight, Search, Upload} from 'lucide-react'
 import {ImportDialog} from './import-dialog'
-import {api, previewViewport, type Home, type Project} from './api'
+import {api, syncSessionTabs, previewViewport, type Home, type Project} from './api'
 import {Drawer,useCompact,useComposerViewport} from './mobile'
 import {ModePicker, submitOnEnter} from './composer'
 import {ComposerTools,ReferenceChips,useComposerReferences} from './composer-tools'
@@ -227,6 +227,7 @@ function Dashboard({home, initialError}: {home?: Home; initialError: string}) {
 }
 
 async function start() {
+  syncSessionTabs()
   const root = createRoot(document.getElementById('root')!)
   if (location.pathname === '/app-view') {root.render(<AppView/>);return}
   const data:PageData = {}
