@@ -79,18 +79,36 @@ function checkAccess(db, request, folder) {
   }
 }
 
-export function registerProjectImport(app, {db, runs, makeProject, credits}) {
+export function registerProjectImport(app, {db, runs, makeProject, credits, project: lookup, getVersion, busy}) {
   let pending = 0
-  app.post('/api/projects/import', {bodyLimit: 12 * 1024 * 1024}, async request => {
-    const title = input(request.body?.title, 80)
+  const options = {bodyLimit: 12 * 1024 * 1024}
+  app.post('/api/projects/import', options, upload)
+  app.post('/api/projects/:id/import', options, upload)
+  async function upload(request) {
+    const existing = !!request.params.id
+    const title = existing ? null : input(request.body?.title, 80)
     const folder = request.body?.folder ?? null
-    checkAccess(db, request, folder)
+    function target() {
+      if (!existing) {
+        checkAccess(db, request, folder)
+        return null
+      }
+      const p = lookup(request)
+      getVersion(p, input(request.body?.base, 80))
+      busy(p)
+      if (p.draft !== request.body.draft) throw failure(409,'草稿已经更新，请刷新后重新选择回传版本')
+      return p
+    }
+    if (existing) lookup(request)
+    const replay = credits.replay(request)
+    if (replay) return replay
+    target()
     if (pending >= 3) throw failure(429, '正在导入其他项目，请稍后重试')
     const entries = decodeFiles(request.body?.files)
     const version = uuid()
     const dir = runs.sourceDir(version)
     const out = runs.distDir(version)
-    const signal = AbortSignal.timeout(90_000)
+    const signal = AbortSignal.timeout(180_000)
     let saved = false
     pending++
     try {
@@ -110,11 +128,10 @@ export function registerProjectImport(app, {db, runs, makeProject, credits}) {
         note = '源码已导入，首次构建未通过。' + reason + '可以让智能体修复构建并保留原有功能。'
       }
       const result = credits.once(request, () => {
-        checkAccess(db, request, folder)
-        const project = makeProject(request, title)
+        const project = target() ?? makeProject(request, title)
         db.run('INSERT INTO versions VALUES(?,?,?,?,?,?,?)',
-          version, project.id, null, version, '导入原始版本', Date.now(), null)
-        db.run('UPDATE projects SET draft=?,folder=? WHERE id=?', version, folder, project.id)
+          version, project.id, existing ? request.body.base : null, version, existing ? '回传修改版' : '导入原始版本', Date.now(), null)
+        db.run('UPDATE projects SET draft=?,folder=? WHERE id=?', version, existing ? project.folder : folder, project.id)
         runs.message(project.id, 'system', note)
         return {id: project.id, version}
       })
@@ -124,5 +141,5 @@ export function registerProjectImport(app, {db, runs, makeProject, credits}) {
       pending--
       if (!saved) await rm(dirname(dir), {recursive:true, force:true})
     }
-  })
+  }
 }

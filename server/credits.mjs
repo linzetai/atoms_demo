@@ -44,19 +44,26 @@ export function createCredits(db) {
   function settle(id, success) {
     db.run("UPDATE credit_uses SET state=?,settled=? WHERE id=? AND state='reserved'",success ? 'charged' : 'released',Date.now(),id)
   }
-  function once(request, work) {
+  function mutation(request) {
     const key = request.headers['idempotency-key']
-    if (key === undefined) return db.tx(work)
+    if (key === undefined) return {}
     if (typeof key !== 'string' || !/^[\w-]{8,100}$/.test(key)) throw failure(400,'请求编号无效')
+    const scope = request.routeOptions.url + ':' + (request.params.id ?? '') + ':' + (request.params.run ?? '') + ':' + (request.workspace?.id ?? '')
+    const payload = digest(JSON.stringify(request.body ?? null))
+    const previous = db.get('SELECT value,payload FROM mutation_keys WHERE actor=? AND scope=? AND id=?',request.owner,scope,key)
+    if (previous && previous.payload !== payload) throw failure(409,'请求编号已用于其他内容')
+    return {key,scope,payload,previous}
+  }
+  function replay(request) {
+    const {previous} = mutation(request)
+    return previous && JSON.parse(previous.value)
+  }
+  function once(request, work) {
     return db.tx(() => {
-      const scope = request.routeOptions.url + ':' + (request.params.id ?? '') + ':' + (request.params.run ?? '') + ':' + (request.workspace?.id ?? '')
-      const payload = digest(JSON.stringify(request.body ?? null))
-      const previous = db.get('SELECT value,payload FROM mutation_keys WHERE actor=? AND scope=? AND id=?',request.owner,scope,key)
-      if (previous) {
-        if (previous.payload !== payload) throw failure(409,'请求编号已用于其他内容')
-        return JSON.parse(previous.value)
-      }
+      const {key,scope,payload,previous} = mutation(request)
+      if (previous) return JSON.parse(previous.value)
       const result = work()
+      if (!key) return result
       db.run('INSERT INTO mutation_keys VALUES(?,?,?,?,?,?)',request.owner,scope,key,payload,JSON.stringify(result),Date.now())
       return result
     })
@@ -105,5 +112,5 @@ export function createCredits(db) {
         ORDER BY u.created DESC LIMIT 200`,account.id,workspace ?? null,workspace ?? null,project ?? null,project ?? null,actor ?? null,actor ?? null)
     })
   }
-  return {summary,reserve,settle,once,register}
+  return {summary,reserve,settle,once,replay,register}
 }

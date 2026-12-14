@@ -182,7 +182,7 @@ export async function createPlatform(config, override, plugins = []) {
     model: config.modelId, race: config.race && credits.summary(request).plan === 'pro', example:publicExample(readingClub,request),
     examples:catalog.map(item => publicExample(item,request))
   }))
-  registerProjectImport(app, {db, runs, makeProject, credits})
+  registerProjectImport(app, {db, runs, makeProject, credits, project, getVersion, busy})
   app.post('/api/projects', async request => {
     if (request.body?.template) {
       const example = catalog.find(item => item.id === request.body.template)

@@ -7,6 +7,7 @@ import {activityPanel,BuildTerminal,fileActivity} from './follow-agent'
 import {RunProgress} from './run-progress'
 import {DeliveryMessage} from './agent-message'
 import {ModePicker, Popup, submitOnEnter} from './composer'
+import {ImportDialog} from './import-dialog'
 import {useDataBridge} from './app-view'
 import {api, inProgress, previewViewport, type Activity, type Home, type Project, type Version, type RecordItem, type Selection} from './api'
 
@@ -119,6 +120,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
   useEffect(() => {
     if (conversation.current && atBottom.current) conversation.current.scrollTop = conversation.current.scrollHeight
   },[events.length, project?.messages.length, running])
+  const [uploadBase,setUploadBase] = useState<Version>()
   const version = project?.versions.find(item => item.id === (choice ?? project.draft))
   useDataBridge(frame,'preview',version?.id ?? '',version?.ticket)
   const slidePages=version?.presentation ? version.routes : []
@@ -259,6 +261,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           </div>
   return <div className={'editor-shell mobile-view-'+(mobileSide === '产物' ? 'artifact' : 'chat') + (chatHidden ? ' chat-hidden' : '')}>
     {compact && drawer && <Drawer onClose={()=>setDrawer(false)}><strong>项目工作区</strong><nav><a href="/">回到首页</a><a href="/my-projects">所有项目</a><a href="/resources">资源</a><a href="/settings">设置</a></nav></Drawer>}
+    {uploadBase && <ImportDialog target={{id:project.id, draft:project.draft, base:uploadBase.id,
+      label:'V'+(project.versions.length-project.versions.findIndex(item=>item.id===uploadBase.id))}} onClose={()=>setUploadBase(undefined)}/>}
     <header className="editor-head">
       <div className="editor-title">{compact ? <button className="icon-button" aria-label="打开菜单" onClick={()=>setDrawer(true)}><Menu size={18}/></button> : <a className="icon-button" title="回到首页" href="/"><ArrowLeft size={16}/></a>}
         <Popup label="项目菜单" trigger={<><strong>{project.title}</strong><ChevronDown size={12}/></>}>
@@ -267,6 +271,7 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           <a href="/my-projects"><FolderOpen size={15}/>所有项目</a>
           <button onClick={() => choosePanel('历史')}><History size={15}/>版本历史</button>
           {version && <a href={'/api'+versionRoute+'/export'}>下载当前版本 ZIP</a>}
+          {canEdit && version && !version.presentation && <button disabled={running || pending} onClick={()=>setUploadBase(version)}>回传为新草稿</button>}
           <a href="/settings#credits">{home?.account?.show_balance===0?'构建积分':project.credits.available+' 积分'}</a>
         </Popup>
         {project.draft && <span className="badge">V{draftIndex}</span>}
@@ -397,7 +402,8 @@ export function Editor({projectId,home,initialProject,initialError}: {projectId:
           <div className="version-actions"><button className="quiet" onClick={() => {setChoice(item.id);setPanel(item.previewUrl ? '预览' : '代码')}}>{item.previewUrl ? '预览' : '查看源码'}</button>
             <button className="quiet" disabled={!canEdit || running || pending || item.id === project.draft} onClick={() => void mutate('/versions/' + item.id + '/restore',{}, () => setChoice(undefined))}>恢复</button>
             <button className="quiet" disabled={!canEdit || pending} onClick={() => void mutate<{id:string}>('/versions/' + item.id + '/clone',{}, result => location.assign('/projects/' + result.id))}>克隆</button>
-            <a className="quiet" href={'/api' + route + '/versions/' + item.id + '/export'}>ZIP</a></div>
+            <a className="quiet" href={'/api' + route + '/versions/' + item.id + '/export'}>ZIP</a>
+            {canEdit && !item.presentation && <button className="quiet" disabled={running || pending} onClick={()=>setUploadBase(item)}>回传</button>}</div>
         </article>)}</div>}
         {panel === '数据' && <div className="list-panel"><div className="section-line"><h2>应用记录</h2><button className="quiet" onClick={refreshRecords}><RefreshCw size={14}/>刷新</button></div>
           {!records.length ? <div className="empty">报名等表单提交的记录会显示在这里。访客的私有记录仅本人可见。</div> :

@@ -2,7 +2,7 @@ import {maxAssetBytes, maxProjectBytes, maxProjectFiles, maxSourceBytes, project
 
 type Entry = {path: string; size: number; read: () => Promise<Uint8Array>}
 type Upload = {path: string; content: string}
-export type ProjectUpload = {title: string; files: Upload[]; skipped: number; size: number; backend: boolean}
+export type ProjectUpload = {title: string; files: Upload[]; skipped: number; size: number; backend: boolean; origin?:{project:string; version:string}}
 
 const maxArchiveBytes = 12 * 1024 * 1024
 const exclude = /(^|\/)(?:node_modules|__MACOSX|\.[^/]+)(?:\/|$)/i
@@ -75,6 +75,14 @@ export async function readProject(selected: File[]): Promise<ProjectUpload> {
   if (root === undefined) {
     throw new ImportError(roots.length ? '找到多个项目，请单独选择要导入的根目录。' : '没有找到 index.html，请选择包含入口文件的项目目录。')
   }
+  const metadata = entries.find(e => e.path === root+'forma-export.json')
+  let origin: ProjectUpload['origin']
+  if (metadata && metadata.size < 2048) {
+    try {
+      const data = JSON.parse(new TextDecoder().decode(await metadata.read()))
+      if (typeof data?.project === 'string' && typeof data.version === 'string') origin = data
+    } catch { throw new ImportError('请检查导出包中的 forma-export.json。') }
+  }
   const files: Upload[] = []
   let size = 0
   for (const entry of entries) {
@@ -91,5 +99,5 @@ export async function readProject(selected: File[]): Promise<ProjectUpload> {
     files.push({path, content:encode(await entry.read())})
   }
   const title = (folder || first.name.replace(/\.(?:zip|html?)$/i, '')).trim().slice(0,80)
-  return {title, files, size, skipped:entries.length-files.length, backend:files.some(item => item.path === 'backend/index.mjs')}
+  return {title, files, size, origin, skipped:entries.length-files.length, backend:files.some(item => item.path === 'backend/index.mjs')}
 }

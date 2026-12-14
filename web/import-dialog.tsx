@@ -4,7 +4,7 @@ import {api} from './api'
 import {readProject, type ProjectUpload} from './import-project'
 import './import-dialog.css'
 
-export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>void}) {
+export function ImportDialog({folder, target, onClose}: {folder?:string; target?:{id:string; base:string; draft:string|null; label:string}; onClose:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const directory = useRef<HTMLInputElement>(null)
@@ -29,8 +29,11 @@ export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>voi
     setProject(undefined)
     try {
       const upload = await readProject(selected)
+      if (target && upload.origin && (target.id !== upload.origin.project || target.base !== upload.origin.version)) {
+        throw new Error('该导出包与所选版本不一致。请从原项目对应版本回传，或在首页单独导入。')
+      }
       requestId.current = crypto.randomUUID()
-      setTitle(upload.title)
+      setTitle(target?.label ?? upload.title)
       setProject(upload)
     } catch (error) {
       setError((error as Error).message)
@@ -44,7 +47,8 @@ export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>voi
     setBusy('正在上传和构建项目…')
     setError('')
     try {
-      const result = await api<{id:string}>('/projects/import', {
+      const result = await api<{id:string}>(target ? '/projects/'+target.id+'/import' : '/projects/import', {
+        base:target?.base, draft:target?.draft,
         title:title.trim(), folder, files:project.files
       }, requestId.current)
       location.assign('/projects/' + result.id)
@@ -58,10 +62,10 @@ export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>voi
     onCancel={event => {event.preventDefault(); if (!busy) onClose()}}>
     <form onSubmit={event => {event.preventDefault(); void submit()}}>
       <header>
-        <h2 id="import-title">导入项目</h2>
+        <h2 id="import-title">{target ? '回传为新草稿' : '导入项目'}</h2>
         <button type="button" className="icon-button" aria-label="关闭" disabled={!!busy} onClick={onClose}><X size={18}/></button>
       </header>
-      <p>导入已有网页，保留初始版本，再与智能体一起修改。</p>
+      <p>{target ? '基于 '+target.label+' 上传完整源码。新版本将成为当前草稿，保留历史版本和线上版本。' : '导入已有项目，保留初始版本，再与智能体一起修改。'}</p>
       <input hidden ref={picker} type="file" aria-label="ZIP 或 HTML 文件" accept=".zip,.html,.htm"
         onChange={e => {void choose(e.currentTarget.files); e.currentTarget.value=''}}/>
       <input hidden ref={directory} type="file" aria-label="项目文件夹" multiple {...{webkitdirectory:''}}
@@ -77,8 +81,8 @@ export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>voi
         <details><summary>查看导入文件{project.skipped > 0 && ' · 已跳过 ' + project.skipped + ' 个文件'}</summary>
           <ul>{project.files.map(item => <li key={item.path}>{item.path}</li>)}</ul>
         </details>
-        <label>项目名称<input required maxLength={80} value={title} disabled={!!busy}
-          onChange={event => {setTitle(event.target.value); requestId.current = crypto.randomUUID()}}/></label>
+        {!target && <label>项目名称<input required maxLength={80} value={title} disabled={!!busy}
+          onChange={event => {setTitle(event.target.value); requestId.current = crypto.randomUUID()}}/></label>}
       </> : <div className={'import-drop' + (dragging ? ' dragging' : '')}
         onDragOver={event => {event.preventDefault();setDragging(true)}}
         onDragLeave={() => setDragging(false)}
@@ -94,7 +98,7 @@ export function ImportDialog({folder, onClose}: {folder?:string; onClose:()=>voi
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <div role="status"><LoaderCircle size={16}/>{busy}</div>}
       {project && <footer><button type="button" className="quiet" onClick={onClose} disabled={!!busy}>取消</button>
-        <button className="primary" disabled={!!busy || !title.trim()}>导入并打开</button></footer>}
+        <button className="primary" disabled={!!busy || !title.trim()}>{target ? '上传为新版本' : '导入并打开'}</button></footer>}
     </form>
   </dialog>
 }
